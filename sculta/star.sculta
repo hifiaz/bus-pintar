@@ -1,0 +1,6 @@
+# Bintang emas koleksi
+_pts = [((0.16 + 0.2 * (1 - i % 2)) * cos(pi / 2 + i * pi / 5), (0.16 + 0.2 * (1 - i % 2)) * sin(pi / 2 + i * pi / 5)) for i in range(10)]
+star = extrude2d(_pts, -0.07, 0.07)
+  | bevel("all", 0.025, segs=2)
+  | smooth(40)
+  | mat("gold", color=(1.0, 0.82, 0.18), roughness=0.3, metallic=0.3, emissive=(0.6, 0.42, 0.06), emissive_strength=0.55)

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Bus Pintar</string>
+    <string name="title_activity_main">Bus Pintar</string>
+    <string name="package_name">id.buspintar.app</string>
+    <string name="custom_url_scheme">id.buspintar.app</string>
+</resources>

@@ -1,0 +1,13 @@
+# Gedung apartemen biru pastel (latar belakang)
+tower = box(4.2, 4.0, 11.0, at=(0, 0, 5.5))
+  | bevel("vertical", 0.18, segs=2)
+  | mat("bld_wall", color=(0.62, 0.8, 0.95), roughness=0.75)
+
+roof = [box(4.4, 4.2, 0.3, at=(0, 0, 11.15)), box(1.6, 1.4, 0.7, at=(0.6, 0, 11.65))]
+roof = roof | mat("bld_roof", color=(0.35, 0.45, 0.62), roughness=0.7)
+
+win_front = [box(0.62, 0.08, 0.9, at=((i % 4) * 0.9 - 1.35, ((i // 4) % 2) * 4.0 - 2.0, 1.6 + (i // 8) * 2.0)) for i in range(40)]
+win_front = win_front | mat("bld_win_a", color=(0.98, 0.95, 0.8), roughness=0.3, emissive=(0.9, 0.8, 0.5), emissive_strength=0.25)
+
+win_side = [box(0.08, 0.7, 0.9, at=(((i // 15) % 2) * 4.2 - 2.1, (i % 3) * 1.1 - 1.1, 1.6 + ((i // 3) % 5) * 2.0)) for i in range(30)]
+win_side = win_side | mat("bld_win_b", color=(0.98, 0.95, 0.8), roughness=0.3, emissive=(0.9, 0.8, 0.5), emissive_strength=0.25)

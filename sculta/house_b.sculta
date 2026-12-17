@@ -1,0 +1,29 @@
+# Rumah mungil varian B - dinding merah muda, atap tosca
+walls = box(3.2, 3.0, 2.2, at=(0, 0, 1.1))
+  | mat("wall", color=(1.0, 0.84, 0.8), roughness=0.8)
+
+roof = extrude2d([(-1.95, 0), (1.95, 0), (0, 1.45)], -1.7, 1.7)
+  | rot(90, 0, 0)
+  | move(0, 0, 2.2)
+  | mat("roof", color=(0.16, 0.6, 0.64), roughness=0.7)
+
+chimney = box(0.38, 0.38, 0.95, at=(1.05, -0.5, 3.15))
+  | mat("brick", color=(0.72, 0.3, 0.25), roughness=0.8)
+
+door = box(0.8, 0.1, 1.4, at=(0, 1.505, 0.7))
+  | mat("door", color=(0.58, 0.36, 0.22), roughness=0.7)
+
+knob = sphere(0.055, segs=14, rings=8, at=(0.25, 1.57, 0.72))
+  | mat("brass", color=(1.0, 0.82, 0.3), roughness=0.3, metallic=0.6)
+
+win_frame = [box(0.78, 0.08, 0.78, at=(sx * 0.98, 1.5, 1.42)) for sx in [-1, 1]]
+  | mat("frame", color=(0.98, 0.98, 0.98), roughness=0.6)
+
+win_glass = [box(0.62, 0.1, 0.62, at=(sx * 0.98, 1.51, 1.42)) for sx in [-1, 1]]
+  | mat("win", color=(0.5, 0.8, 0.96), roughness=0.15, metallic=0.1)
+
+side_frame = [box(0.08, 0.78, 0.78, at=(sx * 1.6, 0, 1.42)) for sx in [-1, 1]]
+  | mat("frame_side", color=(0.98, 0.98, 0.98), roughness=0.6)
+
+side_glass = [box(0.1, 0.62, 0.62, at=(sx * 1.61, 0, 1.42)) for sx in [-1, 1]]
+  | mat("win_side", color=(0.5, 0.8, 0.96), roughness=0.15, metallic=0.1)

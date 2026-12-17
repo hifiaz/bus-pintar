@@ -1,0 +1,16 @@
+# Pohon ramah anak - batang + 3 gumpalan daun
+trunk = cone(0.26, 0.16, 1.5, segs=12, at=(0, 0, 0.75))
+  | smooth(40)
+  | mat("trunk", color=(0.56, 0.36, 0.22), roughness=0.85)
+
+crown_a = sphere(1.05, segs=24, rings=14, at=(0, 0, 2.35))
+  | smooth(70)
+  | mat("leaf_a", color=(0.3, 0.72, 0.34), roughness=0.8)
+
+crown_b = sphere(0.82, segs=22, rings=12, at=(0.55, 0.1, 1.95))
+  | smooth(70)
+  | mat("leaf_b", color=(0.22, 0.62, 0.3), roughness=0.8)
+
+crown_c = sphere(0.7, segs=22, rings=12, at=(-0.5, -0.1, 2.78))
+  | smooth(70)
+  | mat("leaf_c", color=(0.38, 0.78, 0.38), roughness=0.8)

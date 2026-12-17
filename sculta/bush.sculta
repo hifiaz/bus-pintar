@@ -1,0 +1,12 @@
+# Semak-semak kecil
+bush_a = sphere(0.55, segs=20, rings=12, at=(0, 0, 0.42))
+  | smooth(70)
+  | mat("bush_a", color=(0.3, 0.72, 0.36), roughness=0.85)
+
+bush_b = sphere(0.4, segs=18, rings=10, at=(0.5, 0.08, 0.3))
+  | smooth(70)
+  | mat("bush_b", color=(0.24, 0.64, 0.32), roughness=0.85)
+
+bush_c = sphere(0.34, segs=18, rings=10, at=(-0.45, -0.06, 0.26))
+  | smooth(70)
+  | mat("bush_c", color=(0.38, 0.78, 0.4), roughness=0.85)

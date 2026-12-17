@@ -1,0 +1,12 @@
+{
+  "appId": "id.buspintar.app",
+  "appName": "Bus Pintar",
+  "webDir": "dist",
+  "backgroundColor": "#7ec8ff",
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "TextToSpeech": {}
+  }
+}

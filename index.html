@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#7ec8ff" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <title>Bus Pintar — Learn Numbers &amp; Letters</title>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="stage"></canvas>
+
+      <!-- ===== LOADING SCREEN ===== -->
+      <section id="screen-loading" class="screen show">
+        <div class="loading-box">
+          <div class="loading-bus">🚌</div>
+          <h1 class="logo logo-big">Bus <span>Pintar</span></h1>
+          <div class="loader"><div id="loader-fill"></div></div>
+          <p id="loader-text" data-i18n="loading">Getting the bus ready...</p>
+        </div>
+      </section>
+
+      <!-- ===== MAIN MENU ===== -->
+      <section id="screen-menu" class="screen">
+        <div class="menu-left">
+          <div class="logo-row">
+            <div class="logo-badge">🚌</div>
+            <div>
+              <h1 class="logo">Bus <span>Pintar</span></h1>
+              <p class="tagline" data-i18n="tagline">Learn English numbers &amp; letters while driving a bus!</p>
+            </div>
+          </div>
+          <div class="menu-tips">
+            <div class="tip"><span>🕹️</span> <span data-i18n="tip1">Tap ◀ ▶ to change lanes &amp; collect ⭐</span></div>
+            <div class="tip"><span>🚏</span> <span data-i18n="tip2">Stop at the bus stop, answer questions, pick up passengers!</span></div>
+          </div>
+        </div>
+
+        <div class="menu-panel paper">
+          <div class="panel-title" data-i18n="panelTitle">What do you want to learn today?</div>
+          <div class="modes" id="mode-list"></div>
+          <button id="btn-start" class="btn btn-primary btn-xl" data-i18n="start">▶&nbsp; Start Driving</button>
+          <div class="menu-meta">
+            <div class="pill pill-stars">⭐ <b id="menu-stars">0</b></div>
+            <button id="btn-garage" class="btn btn-ghost" data-i18n="garage">🚌 Choose Bus</button>
+            <div class="lang-toggle" role="group" data-i18n-aria="langAria" aria-label="Choose language">
+              <button class="lang-btn" data-lang="en" aria-pressed="true">EN</button>
+              <button class="lang-btn" data-lang="id" aria-pressed="false">ID</button>
+            </div>
+            <button id="btn-sound-menu" class="btn btn-ghost btn-round" data-i18n-aria="soundAria" aria-label="Sound">🔊</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== DRIVING HUD ===== -->
+      <section id="hud" class="hidden">
+        <div class="hud-top">
+          <div class="hud-pill hud-stop"><span>🚏</span> <b id="hud-stop-label">Stop 1/5</b></div>
+          <div class="hud-progress">
+            <div class="hud-progress-track">
+              <div id="hud-progress-fill"></div>
+              <div id="hud-progress-bus">🚌</div>
+            </div>
+          </div>
+          <div class="hud-pill hud-stars" id="hud-stars-pill">⭐ <b id="hud-stars">0</b></div>
+          <button id="btn-pause" class="hud-pause" data-i18n-aria="pauseAria" aria-label="Pause">⏸</button>
+        </div>
+
+        <div id="hud-banner" class="hud-banner"></div>
+
+        <button id="btn-left" class="steer steer-left" data-i18n-aria="leftAria" aria-label="Move left">◀</button>
+        <button id="btn-right" class="steer steer-right" data-i18n-aria="rightAria" aria-label="Move right">▶</button>
+        <div class="hud-hint" id="hud-hint" data-i18n="hudHint">Tap ⬅️ ➡️ to switch lanes</div>
+      </section>
+
+      <!-- ===== QUIZ AT THE BUS STOP ===== -->
+      <section id="quiz" class="hidden">
+        <div class="quiz-top paper" id="quiz-top">
+          <div class="quiz-avatar"><span id="quiz-avatar">👧</span></div>
+          <div class="quiz-bubble">
+            <div class="quiz-who"><b id="quiz-name">Sari</b> <span id="quiz-who-text">wants to ride!</span></div>
+            <div class="quiz-q-en" id="quiz-q-en"></div>
+            <div class="quiz-q-id" id="quiz-q-id"></div>
+            <div class="quiz-visual" id="quiz-visual"></div>
+            <div class="quiz-hint hidden" id="quiz-hint"></div>
+          </div>
+          <button id="btn-replay" class="btn btn-replay" data-i18n-aria="replayAria" aria-label="Listen again">🔊</button>
+        </div>
+        <div class="quiz-explain hidden" id="quiz-explain"></div>
+        <div class="quiz-options" id="quiz-options"></div>
+      </section>
+
+      <!-- ===== MODAL (garage, pause, finish) ===== -->
+      <div id="modal" class="modal hidden">
+        <div class="modal-card paper" id="modal-card"></div>
+      </div>
+
+      <canvas id="fx"></canvas>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
