@@ -1,6 +1,8 @@
 // ============================================================
 // Suara: klip audio bawaan (direkam dengan Gemini Live) + plugin TTS native
 // di Android + Web Speech API di browser sebagai cadangan.
+// Klip diputar lewat Web Audio (fetch + decodeAudioData) supaya stabil,
+// bisa dihentikan seketika, dan tidak terkena batas elemen <audio>.
 // ============================================================
 import { Capacitor } from '@capacitor/core';
 import { TextToSpeech } from '@capacitor-community/text-to-speech';
@@ -10,8 +12,6 @@ let enabled = true;
 let seq = 0;
 let voiceLang = 'en';
 const nativeLang = { en: null, id: null };
-let currentAudio = null;
-let currentStop = null;
 
 const NATIVE_LANGS = {
   en: ['en-US', 'en-GB', 'en'],
@@ -37,16 +37,29 @@ export function getLang() {
   return voiceLang;
 }
 
-function stopCurrentAudio() {
-  const a = currentAudio;
-  const stop = currentStop;
-  currentAudio = null;
-  currentStop = null;
-  if (a) {
-    try { a.pause(); } catch (_) { /* ignore */ }
+// ---------- AudioContext & sumber yang sedang berbunyi ----------
+let actx = null;
+let currentSource = null;
+
+function getActx() {
+  if (!actx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    try { actx = new AC(); } catch (_) { return null; }
   }
-  if (stop) {
-    try { stop(); } catch (_) { /* ignore */ }
+  if (actx.state === 'suspended') {
+    try { actx.resume().catch(() => {}); } catch (_) { /* ignore */ }
+  }
+  return actx;
+}
+
+function stopCurrentSource() {
+  const s = currentSource;
+  currentSource = null;
+  if (s) {
+    try { s.onended = null; } catch (_) { /* ignore */ }
+    try { s.stop(); } catch (_) { /* ignore */ }
+    try { s.disconnect(); } catch (_) { /* ignore */ }
   }
 }
 
@@ -63,183 +76,162 @@ function cancelWebSpeech() {
 
 export async function stopSpeaking() {
   seq++;
-  stopCurrentAudio();
+  stopCurrentSource();
   cancelWebSpeech();
+  cancelNative();
   if (isNative) {
     try { await TextToSpeech.stop(); } catch (_) { /* ignore */ }
   }
 }
 
 // ---------- klip audio bawaan (public/audio/<lang>/<key>.mp3) ----------
-const clipCache = new Map(); // "lang/key" -> { audio, state: 'loading' | 'ok' | 'missing', waiters: [] }
+const clipCache = new Map(); // "lang/key" -> { promise, buffer, state: 'loading' | 'ok' | 'missing' }
 
 function clipUrl(lang, key) {
   return AUDIO_BASE + lang + '/' + key + '.mp3';
 }
 
-function getClip(lang, key) {
+function decodeAudio(ctx, arrayBuffer) {
+  return new Promise((resolve, reject) => {
+    let done = false;
+    const ok = (b) => { if (!done) { done = true; resolve(b); } };
+    const bad = (e) => { if (!done) { done = true; reject(e); } };
+    try {
+      const p = ctx.decodeAudioData(arrayBuffer, ok, bad);
+      if (p && typeof p.then === 'function') p.then(ok, bad);
+    } catch (e) { bad(e); }
+  });
+}
+
+function loadClip(lang, key) {
   const id = lang + '/' + key;
   let c = clipCache.get(id);
   if (!c) {
-    const audio = new Audio();
-    audio.preload = 'auto';
-    c = { audio, state: 'loading', waiters: [] };
+    c = { buffer: null, state: 'loading', promise: null };
     clipCache.set(id, c);
-    const settle = (state) => {
-      if (c.state !== 'loading') return;
-      c.state = state;
-      const ws = c.waiters.splice(0);
-      ws.forEach((w) => w(state === 'ok'));
-    };
-    const readyOk = () => {
-      if (c.state === 'loading' && audio.readyState >= 2) settle('ok');
-    };
-    audio.addEventListener('loadeddata', readyOk);
-    audio.addEventListener('canplaythrough', readyOk);
-    audio.addEventListener('error', () => settle('missing'));
-    audio.src = clipUrl(lang, key);
-    try { audio.load(); } catch (_) { /* ignore */ }
+    c.promise = (async () => {
+      try {
+        const ctx = getActx();
+        if (!ctx) { c.state = 'missing'; return null; }
+        const res = await fetch(clipUrl(lang, key));
+        if (!res.ok) { c.state = 'missing'; return null; }
+        const ab = await res.arrayBuffer();
+        const buf = await decodeAudio(ctx, ab);
+        if (!buf || !buf.duration) { c.state = 'missing'; return null; }
+        c.buffer = buf;
+        c.state = 'ok';
+        return buf;
+      } catch (_) {
+        c.state = 'missing';
+        return null;
+      }
+    })();
   }
   return c;
 }
 
-function waitClip(lang, key, timeoutMs = 1600) {
-  const c = getClip(lang, key);
-  if (c.state !== 'loading') return Promise.resolve(c.state === 'ok');
+function withTimeout(promise, ms) {
   return new Promise((resolve) => {
     let done = false;
-    const finish = (ok) => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      resolve(ok);
-    };
-    c.waiters.push(finish);
-    const timer = setTimeout(() => {
-      if (c.state === 'loading') {
-        if (c.audio.readyState >= 2) {
-          c.state = 'ok';
-          finish(true);
-        } else {
-          // belum siap karena jaringan lambat: jangan tandai hilang, cukup lanjut tanpa klip
-          finish(false);
-        }
-      } else finish(c.state === 'ok');
-    }, timeoutMs);
+    const finish = (v) => { if (done) return; done = true; clearTimeout(t); resolve(v || null); };
+    const t = setTimeout(() => finish(null), ms);
+    promise.then((v) => finish(v), () => finish(null));
   });
+}
+
+function startSource(ctx, buf) {
+  try {
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(ctx.destination);
+    const ended = new Promise((resolve) => {
+      src.onended = () => resolve(true);
+      // jaring pengaman bila onended tidak terpanggil (mis. tab di latar)
+      setTimeout(() => resolve(false), Math.ceil(buf.duration * 1000) + 1500);
+    });
+    src.start(0);
+    return { src, ended };
+  } catch (_) {
+    return null;
+  }
 }
 
 export function preload(lang, keys) {
   if (!enabled) return;
-  (keys || []).forEach((k) => { if (k) getClip(lang, k); });
+  (keys || []).forEach((k) => { if (k) loadClip(lang, k); });
 }
 
-function playAndWait(audio, my) {
-  return new Promise((resolve) => {
-    let settled = false;
-    const done = (v) => { if (!settled) { settled = true; resolve(v); } };
-    try {
-      audio.currentTime = 0;
-      const p = audio.play();
-      if (p && typeof p.then === 'function') {
-        p.then(() => {
-          if (my !== seq) { try { audio.pause(); } catch (_) { /* ignore */ } }
-          done(true);
-        }, () => done(false));
-      } else done(true);
-    } catch (_) { done(false); }
-  });
-}
-
-function waitEnded(audio, my) {
-  return new Promise((resolve) => {
-    let done = false;
-    const finish = () => {
-      if (done) return;
-      done = true;
-      audio.removeEventListener('ended', finish);
-      audio.removeEventListener('pause', finish);
-      audio.removeEventListener('error', finish);
-      resolve();
-    };
-    audio.addEventListener('ended', finish);
-    audio.addEventListener('pause', finish);
-    audio.addEventListener('error', finish);
-    const dur = (isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 1.2) * 1000 + 1800;
-    setTimeout(finish, dur);
-    if (my !== seq) finish();
-  });
+function notePlayed(lang, key) {
+  stats.played.push(lang + '/' + key);
+  if (stats.played.length > 80) stats.played.shift();
 }
 
 // Mainkan satu klip. resolve true bila klip mulai diputar (atau sudah digantikan
-// permintaan lain yang lebih baru), false bila klip tidak tersedia / diblokir.
+// permintaan lain yang lebih baru), false bila klip tidak tersedia / gagal.
 export async function playClip(lang, key) {
   if (!enabled || !key) return false;
   const my = ++seq;
-  stopCurrentAudio();
+  stopCurrentSource();
   cancelWebSpeech();
   cancelNative();
-  const ok = await waitClip(lang, key);
+  const ctx = getActx();
+  if (!ctx) return false;
+  const c = loadClip(lang, key);
+  const buf = c.state === 'ok' ? c.buffer : await withTimeout(c.promise, 2200);
   if (my !== seq) return true;
-  if (!ok) return false;
-  const c = getClip(lang, key);
-  currentAudio = c.audio;
-  currentStop = () => { try { c.audio.pause(); } catch (_) { /* ignore */ } };
-  const started = await playAndWait(c.audio, my);
-  if (!started) {
-    if (currentAudio === c.audio) { currentAudio = null; currentStop = null; }
-    return false;
-  }
-  stats.played.push(lang + '/' + key);
-  if (stats.played.length > 80) stats.played.shift();
+  if (!buf) return false;
+  const started = startSource(ctx, buf);
+  if (!started) return false;
+  currentSource = started.src;
+  started.ended.then(() => { if (currentSource === started.src) currentSource = null; });
+  notePlayed(lang, key);
   return true;
 }
 
 // Mainkan beberapa klip berurutan (mis. menghitung 1..n). onStep(i) dipanggil
-// saat klip ke-i mulai. resolve true bila urutan sempat mulai, false bila klip
-// pertama tidak tersedia sehingga pemanggil bisa memakai animasi tanpa suara.
+// saat klip ke-i mulai. resolve true bila urutan selesai/berjalan (sempat mulai),
+// false bila klip pertama tidak tersedia sehingga pemanggil bisa memakai animasi
+// hitung tanpa suara.
 export async function playSequence(lang, keys, opts = {}) {
   if (!enabled || !keys || !keys.length) return false;
   const my = ++seq;
-  stopCurrentAudio();
+  stopCurrentSource();
   cancelWebSpeech();
   cancelNative();
-  const firstOk = await waitClip(lang, keys[0], 1400);
+  const ctx = getActx();
+  if (!ctx) return false;
+  const first = await withTimeout(loadClip(lang, keys[0]).promise, 1800);
   if (my !== seq) return false;
-  if (!firstOk) return false;
+  if (!first) return false;
   for (let i = 0; i < keys.length; i++) {
     if (my !== seq) return true;
-    const ok = await waitClip(lang, keys[i], 900);
+    const c = loadClip(lang, keys[i]);
+    const buf = c.state === 'ok' ? c.buffer : await withTimeout(c.promise, 900);
     if (my !== seq) return true;
-    if (opts.onStep) opts.onStep(i);
-    if (ok) {
-      const c = getClip(lang, keys[i]);
-      const ended = waitEnded(c.audio, my);
-      currentAudio = c.audio;
-      currentStop = () => { try { c.audio.pause(); } catch (_) { /* ignore */ } };
-      const played = await playAndWait(c.audio, my);
-      if (!played) await delay(520);
-      else {
-        stats.played.push(lang + '/' + keys[i]);
-        if (stats.played.length > 80) stats.played.shift();
+    if (opts.onStep) { try { opts.onStep(i); } catch (_) { /* ignore */ } }
+    if (buf) {
+      const started = startSource(ctx, buf);
+      if (started) {
+        currentSource = started.src;
+        notePlayed(lang, keys[i]);
+        await started.ended;
+        if (currentSource === started.src) currentSource = null;
+        if (my !== seq) return true;
+        await delay(110);
+        continue;
       }
-      await ended;
-      if (currentAudio === c.audio) { currentAudio = null; currentStop = null; }
-      if (my !== seq) return true;
-      await delay(110);
-    } else {
-      await delay(620);
     }
+    await delay(620);
   }
   return true;
 }
 
-// ---------- TTS native / Web Speech (cadangan) ----------
+// ---------- TTS native / Web Speech (cadangan bila klip tidak tersedia) ----------
 export async function speak(text, opts = {}) {
   if (!enabled || !text) return;
   const my = ++seq;
   const lang = /^id/i.test(opts.lang || '') ? 'id' : 'en';
-  stopCurrentAudio();
+  stopCurrentSource();
   cancelWebSpeech();
   const rate = opts.rate ?? 0.82;
   const pitch = opts.pitch ?? 1.08;
@@ -247,9 +239,9 @@ export async function speak(text, opts = {}) {
   if (stats.ttsCalls.length > 40) stats.ttsCalls.shift();
   if (isNative) {
     // Coba bahasa utama dulu; kalau mesin suara belum punya datanya, coba varian lain
-    const first = nativeLang[lang];
+    const firstLang = nativeLang[lang];
     const all = NATIVE_LANGS[lang];
-    const order = first ? [first, ...all.filter((l) => l !== first)] : all;
+    const order = firstLang ? [firstLang, ...all.filter((l) => l !== firstLang)] : all;
     let lastErr = null;
     for (const l of order) {
       try {

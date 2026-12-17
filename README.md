@@ -29,7 +29,7 @@ Tombol **⏸** (atau tombol Esc / P di browser) untuk jeda, mengganti suara, ata
 
 ### Bahasa & suara
 - **Default English**; tombol **EN / ID** di menu utama mengganti seluruh teks antarmuka, pilihan bahasa suara, dan bahasa pertanyaan utama. Pilihan bahasa disimpan di perangkat.
-- **180 klip suara bawaan** di `public/audio/en/` (90) dan `public/audio/id/` (90) — MP3 mono 24 kHz, total ±2,6 MB, diputar via `HTMLAudioElement` (tetap jalan offline di Android WebView).
+- **234 klip suara bawaan** di `public/audio/en/` (117) dan `public/audio/id/` (117) — MP3 mono 24 kHz, total ±3,3 MB, diputar lewat Web Audio API (`fetch` + `decodeAudioData`, tetap jalan offline di Android WebView). Semua suara pertanyaan, petunjuk huruf, hitungan angka, pujian, dan penutup perjalanan memakai klip Gemini Live — tidak ada lagi bagian yang bergantung pada TTS perangkat.
   - Daftar frasa tiap klip ada di `scripts/voice-lines.json`.
   - Jika klip tidak ditemukan, game otomatis memakai Text-to-Speech (plugin native Android / Web Speech API di browser) sebagai cadangan.
 - Efek suara & musik latar disintesis dengan WebAudio (`src/sfx.js`), tanpa file audio.
@@ -48,12 +48,12 @@ bus-pintar/
 │  ├─ sfx.js                  Efek suara & musik (disintesis WebAudio)
 │  ├─ tts.js                  Pemutar klip suara bawaan + TTS native/browser (cadangan)
 │  └─ style.css               Tampilan ramah anak
-├─ public/audio/{en,id}/*.mp3 180 klip suara (Gemini Live 1, suara "Fola")
+├─ public/audio/{en,id}/*.mp3 234 klip suara (Gemini Live 1, suara "Fola")
 ├─ public/models/*.glb        Hasil ekspor Sculta (dimuat saat game jalan)
 ├─ sculta/*.sculta            Sumber model 3D berparametrik (Sculta)
 ├─ preview/*.png              Pratinjau render tiap model
 ├─ scripts/build-assets.sh    Ekspor ulang semua model Sculta → GLB + pratinjau
-├─ scripts/voice-lines.json   Manifest frasa untuk 180 klip suara
+├─ scripts/voice-lines.json   Manifest frasa untuk 234 klip suara
 ├─ docs/privacy.html          Kebijakan privasi (untuk Google Play)
 ├─ android/                   Proyek Android (Capacitor)
 ├─ capacitor.config.json
@@ -142,4 +142,4 @@ Aplikasi berjalan **landscape**, **tanpa iklan**, **tanpa internet** (semua aset
 - **Penyimpanan:** `localStorage` kunci `buspintar_save_v1` → `{ stars, best, bus, mode, sound, trips, correctTotal, lang }` (`lang`: `'en'` default / `'id'`).
 - **Bintang:** bintang di tengah jalan langsung masuk ke tabungan; +1 bintang setiap jawaban benar di halte.
 - **Tes/debug:** di browser, `window.__busPintar` membuka `{ game, save, world, sfx, tts, ui }`.
-- **Kunci klip suara:** `count_<plural>` (EN) / `count_<item>` (ID), `find_number_<one..ten>`, `letter_start_<A..Z>`, `find_letter_<A..Z>`, `number_<one..ten>` (ID: satu..sepuluh), `praise_1..6`.
+- **Kunci klip suara:** `count_<plural>` (EN) / `count_<item>` (ID), `find_number_<one..ten>`, `letter_start_<A..Z>`, `find_letter_<A..Z>`, `hint_letter_<A..Z>`, `number_<one..ten>` (ID: satu..sepuluh), `praise_1..6`, `finish`.

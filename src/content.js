@@ -201,7 +201,8 @@ function makeLetterStartQuestion(rng, ctx) {
     praise: { en: L + ' is for ' + entry.word + '! Great job!', id: 'Benar! ' + L + ' untuk ' + entry.word + ' (' + entry.id + ')!' },
     hint: {
       mode: 'say',
-      text: { en: 'Listen again: ' + entry.word + '... ' + L + '!', id: 'Dengarkan lagi: ' + entry.word + '... ' + L + '!' },
+      text: { en: 'Listen again: ' + entry.word + '... ' + L + ' is for ' + entry.word + '!', id: 'Dengarkan lagi: ' + entry.word + '... ' + L + ' untuk ' + entry.word + '!' },
+      audio: { en: 'hint_letter_' + L, id: 'hint_letter_' + L },
       say: { en: entry.word + '... ' + entry.word + '. ' + L + ' is for ' + entry.word + '.', id: entry.word + '... ' + L + ' untuk ' + entry.word + '.' },
     },
     review: { emoji: entry.emoji, main: L + ' is for ' + entry.word, sub: 'huruf ' + L },
@@ -227,7 +228,8 @@ function makeFindLetterQuestion(rng, ctx) {
     praise: { en: 'Yes! That’s ' + L + '! ' + L + ' is for ' + wordEntry.word + '!', id: 'Benar! Itu huruf ' + L + '. ' + L + ' untuk ' + wordEntry.word + '!' },
     hint: {
       mode: 'say',
-      text: { en: 'The letter "' + L + '" is in ' + wordEntry.word + '!', id: 'Huruf "' + L + '" ada di kata ' + wordEntry.word + '!' },
+      text: { en: 'The letter "' + L + '" is in ' + wordEntry.word + '! ' + L + ' is for ' + wordEntry.word + '.', id: 'Huruf "' + L + '" ada di kata ' + wordEntry.word + '! ' + L + ' untuk ' + wordEntry.word + '.' },
+      audio: { en: 'hint_letter_' + L, id: 'hint_letter_' + L },
       say: { en: L + '. ' + L + ' is for ' + wordEntry.word + '.', id: L + '. ' + L + ' untuk ' + wordEntry.word + '.' },
     },
     review: { emoji: wordEntry.emoji, main: L + ' is for ' + wordEntry.word, sub: 'huruf ' + L },

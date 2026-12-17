@@ -674,7 +674,7 @@ function startQuiz() {
   // baris utama memakai bahasa yang dipilih, baris bantuan memakai bahasa lainnya
   $('quiz-q-en').textContent = q.prompt[lang];
   $('quiz-q-id').textContent = q.prompt[otherLang(lang)];
-  TTS.preload(lang, [q.audio && q.audio[lang], 'praise_1', 'praise_2', 'praise_3']);
+  TTS.preload(lang, [q.audio && q.audio[lang], q.hint && q.hint.audio && q.hint.audio[lang], 'praise_1', 'praise_2', 'praise_3', 'praise_4', 'finish']);
 
   const hintEl = $('quiz-hint');
   hintEl.classList.add('hidden');
@@ -814,10 +814,16 @@ function showHintFor(q) {
       }
     });
   } else if (q.hint.mode === 'say') {
+    const hintKey = q.hint.audio && q.hint.audio[lang];
     after(380, () => {
-      if (game.state === 'quiz' && !game.quizLocked && game.currentQ === q) {
-        TTS.speak(q.hint.say[lang], { lang: speechLang(lang), rate: 0.74, pitch: 1.04 });
-      }
+      if (game.state !== 'quiz' || game.quizLocked || game.currentQ !== q) return;
+      const fallback = () => {
+        if (game.state === 'quiz' && !game.quizLocked && game.currentQ === q) {
+          TTS.speak(q.hint.say[lang], { lang: speechLang(lang), rate: 0.74, pitch: 1.04 });
+        }
+      };
+      if (hintKey) TTS.playClip(lang, hintKey).then((ok) => { if (!ok) fallback(); });
+      else fallback();
     });
   }
 
@@ -872,7 +878,11 @@ function finishTrip() {
     if (game.state === 'finish') openFinishModal();
   });
   after(1100, () => {
-    if (game.state === 'finish') TTS.speak(T().finishSpeech(game.tripStars), { lang: speechLang(save.lang) });
+    if (game.state !== 'finish') return;
+    const lang = save.lang;
+    TTS.playClip(lang, 'finish').then((ok) => {
+      if (!ok && game.state === 'finish') TTS.speak(T().finishSpeech(game.tripStars), { lang: speechLang(lang) });
+    });
   });
   bigConfetti();
 }
