@@ -180,15 +180,17 @@ export class World {
       const v = i * 2;
       idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
     }
+    const attr = new THREE.BufferAttribute(pos, 3);
+    attr.setUsage(THREE.DynamicDrawUsage);
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('position', attr);
     geo.setIndex(idx);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.frustumCulled = false;
     mesh.receiveShadow = !!receive;
     mesh.matrixAutoUpdate = false;
     this.scene.add(mesh);
-    this.ribbons.push({ pos, a, b, y });
+    this.ribbons.push({ pos, a, b, y, attr });
   }
 
   _updateRibbons(traveled) {
@@ -200,7 +202,7 @@ export class World {
         rb.pos[o] = c + rb.a; rb.pos[o + 1] = rb.y; rb.pos[o + 2] = z;
         rb.pos[o + 3] = c + rb.b; rb.pos[o + 4] = rb.y; rb.pos[o + 5] = z;
       }
-      rb.pos.needsUpdate = true;
+      rb.attr.needsUpdate = true;
     }
   }
 

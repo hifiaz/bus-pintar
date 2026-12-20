@@ -3,7 +3,7 @@
 // ============================================================
 import '@fontsource-variable/fredoka/index.css';
 import './style.css';
-import { World, LANES, DOCK_X, BUS_PRESETS } from './world.js';
+import { World, LANES, BUS_PRESETS, roadSlope } from './world.js';
 import { generateTrip, mulberry32, MODES, NUMBER_WORDS } from './content.js';
 import { UI } from './i18n.js';
 import { Sfx } from './sfx.js';
@@ -58,8 +58,19 @@ const DRIVE = {
   },
 };
 const PERFECT_BONUS = 5;     // ⭐ bonus bila semua soal tantangan benar sekali jawab
-const MAX_REL_X = 3.0;       // batas kanan bus (relatif tengah jalan)
-const MIN_REL_X = -2.95;     // batas kiri bus (= posisi parkir di bahu kiri)
+// Ukuran bus (dari model Sculta) & jalan untuk menjaga seluruh badan bus tetap di aspal
+const ROAD_HALF = 4.4;       // setengah lebar jalan (m)
+const BUS_HALF_W = 1.26;     // setengah lebar bus
+const BUS_HALF_L = 2.32;     // setengah panjang bus
+const EDGE_MARGIN = 0.06;
+const roadYawAt = (p) => -Math.atan(roadSlope(p));
+// Batas posisi samping bus (relatif tengah jalan) agar sudut bus tidak keluar aspal,
+// memperhitungkan bus yang miring mengikuti tikungan / saat menikung.
+function lateralLimit(p, steerYaw = 0) {
+  const yaw = roadYawAt(p) + steerYaw;
+  const ext = BUS_HALF_W * Math.abs(Math.cos(yaw)) + BUS_HALF_L * Math.abs(Math.sin(yaw));
+  return Math.max(1.5, ROAD_HALF - ext - EDGE_MARGIN);
+}
 const FIRST_STOP = 96;       // posisi halte pertama (m)
 const STOP_SPACING = 92;     // jarak antar halte (m)
 const TOTAL_STOPS = 5;
@@ -75,13 +86,13 @@ const game = {
   mode: save.mode,
   diff: 'santai',
   traveled: 0, speed: 0, accel: 0,
-  busX: 0, steerInput: 0,
+  busX: 0, steerInput: 0, steerSmooth: 0,
   input: { left: false, right: false, gas: false, brake: false }, // tombol layar
   keys: { left: false, right: false, gas: false, brake: false },  // keyboard
   stops: [], stopIndex: 0, questions: [], questionIndex: 0, stars: [],
   tripStars: 0, correctCount: 0, firstTryCount: 0, review: [],
   stopHadWrong: false, perfectStops: 0, perfectBonus: 0,
-  docking: false, bannerStopShown: false, steeredOnce: false, idleT: 0,
+  docking: false, dockCap: 0, bannerStopShown: false, steeredOnce: false, idleT: 0,
   currentQ: null, quizLocked: false, wrongCount: 0, firstTry: true, countAnimId: 0,
   _lastPct: '',
 };
@@ -93,6 +104,7 @@ function steerInput() {
 function clearInputs() {
   Object.keys(game.input).forEach((k) => { game.input[k] = false; game.keys[k] = false; });
   game.steerInput = 0;
+  game.steerSmooth = 0;
   const g = $('btn-gas');
   if (g) g.classList.remove('pulse');
   if (game.state === 'driving') updateSteerButtons();
@@ -528,14 +540,15 @@ function updateHudProgress(dist) {
 function updateSteerButtons() {
   const driving = game.state === 'driving' && !game.paused && !modalOpen();
   const canSteer = driving && !game.docking;
-  $('btn-left').classList.toggle('dim', !canSteer || game.busX <= MIN_REL_X + 0.03);
-  $('btn-right').classList.toggle('dim', !canSteer || game.busX >= MAX_REL_X - 0.03);
+  const lim = lateralLimit(game.traveled, game.steerSmooth * 0.09 * clamp(game.speed / driveCfg().maxSpeed, 0, 1));
+  $('btn-left').classList.toggle('dim', !canSteer || game.busX <= -lim + 0.03);
+  $('btn-right').classList.toggle('dim', !canSteer || game.busX >= lim - 0.03);
   $('btn-left').classList.toggle('pressed', canSteer && inputHeld('left'));
   $('btn-right').classList.toggle('pressed', canSteer && inputHeld('right'));
   $('btn-gas').classList.toggle('dim', !driving || game.docking);
-  $('btn-brake').classList.toggle('dim', !driving);
+  $('btn-brake').classList.toggle('dim', !driving || game.docking);
   $('btn-gas').classList.toggle('pressed', driving && !game.docking && inputHeld('gas'));
-  $('btn-brake').classList.toggle('pressed', driving && inputHeld('brake'));
+  $('btn-brake').classList.toggle('pressed', driving && !game.docking && inputHeld('brake'));
 }
 function bumpTripStars() {
   $('hud-stars').textContent = game.tripStars;
@@ -609,6 +622,8 @@ function startTrip(mode) {
   game.accel = 0;
   game.busX = 0;
   game.steerInput = 0;
+  game.steerSmooth = 0;
+  game.dockCap = 0;
   clearInputs();
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   game.idleT = 0;
@@ -677,34 +692,50 @@ function step(dt) {
   // Parkir otomatis ke bahu kiri saat mendekati halte
   if (dist <= cfg.dockAt && !game.docking) {
     game.docking = true;
+    game.dockCap = Math.max(game.speed, 5.5); // sampai 5,5 m/s saja bila masuk zona parkir terlalu pelan
     sfx.brake();
     updateSteerButtons();
   }
 
-  // ----- setir (posisi relatif terhadap tengah jalan) -----
+  // ----- setir (posisi relatif terhadap tengah jalan, dihaluskan) -----
+  const rawSteer = steerInput();
+  const ks = 1 - Math.exp(-11 * dt);
+  game.steerSmooth += (rawSteer - game.steerSmooth) * ks;
+  if (rawSteer === 0 && Math.abs(game.steerSmooth) < 0.01) game.steerSmooth = 0;
+  if (rawSteer !== 0 && !game.steeredOnce) {
+    game.steeredOnce = true;
+    setHint(T().hintCollect);
+  }
   let steer = 0;
   if (game.docking) {
-    // bus ditarik halus ke bahu kiri halte
+    // bus ditarik halus ke bahu kiri halte (target mengikuti kemiringan jalan)
+    const target = -lateralLimit(game.stops[game.stopIndex], 0);
     const k = game.diff === 'tantangan' ? 5.8 : 7.5;
-    game.busX += (DOCK_X - game.busX) * (1 - Math.exp(-k * dt));
-    if (Math.abs(DOCK_X - game.busX) < 0.004) game.busX = DOCK_X;
+    game.busX += (target - game.busX) * (1 - Math.exp(-k * dt));
+    if (Math.abs(target - game.busX) < 0.003) game.busX = target;
+    game.steerSmooth += (0 - game.steerSmooth) * (1 - Math.exp(-14 * dt));
+    if (Math.abs(game.steerSmooth) < 0.01) game.steerSmooth = 0;
   } else {
-    steer = steerInput();
+    steer = game.steerSmooth;
     const sf = clamp(game.speed / 3.5, 0, 1); // belum bisa berbelok saat berhenti
-    game.busX = clamp(game.busX + steer * cfg.steerSpeed * sf * dt, MIN_REL_X, MAX_REL_X);
-    if (steer !== 0 && !game.steeredOnce) {
-      game.steeredOnce = true;
-      setHint(T().hintCollect);
-    }
+    const yawSteer = steer * 0.09 * clamp(game.speed / cfg.maxSpeed, 0, 1);
+    const lim = lateralLimit(game.traveled, yawSteer);
+    game.busX = clamp(game.busX + steer * cfg.steerSpeed * sf * dt, -lim, lim);
   }
-  game.steerInput = steer;
+  game.steerInput = game.steerSmooth;
 
   // ----- gas & rem -----
   const gas = inputHeld('gas');
   const brake = inputHeld('brake');
+  // batas kecepatan agar bus selalu berhenti tepat di halte (profil deselerasi konstan)
+  const vAllowed = Math.sqrt(2 * cfg.autoBrake * Math.max(0, dist));
   let accel;
   if (game.docking) {
-    accel = 0;
+    // auto-pilot halte: tidak menambah kecepatan di atas kecepatan masuk zona parkir;
+    // hanya merayap pelan bila terlalu lambat/berhenti, lalu berhenti tepat di halte
+    // (jadi tidak bisa macet walau anak menekan REM/melepas GAS di zona parkir)
+    const vGoal = Math.min(vAllowed, game.dockCap || 5.5);
+    accel = game.speed < vGoal - 0.05 ? 3.0 : 0;
   } else if (brake) {
     accel = -cfg.brakeDecel;
   } else if (gas) {
@@ -721,7 +752,6 @@ function step(dt) {
   if (speed > cfg.maxSpeed) speed = cfg.maxSpeed;
   // pengaman: bus selalu berhenti tepat di halte (tidak pernah melewati halte)
   // sekaligus jadi "rem otomatis" lembut saat mendekati halte
-  const vAllowed = Math.sqrt(2 * cfg.autoBrake * Math.max(0, dist));
   if (speed > vAllowed) speed = vAllowed;
 
   game.speed = speed;
@@ -772,8 +802,9 @@ function step(dt) {
 
 function arriveAtStop() {
   game.state = 'quiz';
-  game.busX = DOCK_X;
+  game.busX = -lateralLimit(game.stops[game.stopIndex], 0);
   game.steerInput = 0;
+  game.steerSmooth = 0;
   game.idleT = 0;
   $('btn-gas').classList.remove('pulse');
   sfx.setEngine(0, false);
@@ -1042,8 +1073,9 @@ function finishQuestion() {
   game.stopHadWrong = false;
   game.steeredOnce = false;
   game.idleT = 0;
+  game.dockCap = 0;
   game.steerInput = 0;
-  game.busX = DOCK_X;
+  game.steerSmooth = 0;
   $('btn-gas').classList.remove('pulse');
   sfx.whoosh();
   updateHudStopLabel();
@@ -1056,7 +1088,6 @@ function finishTrip() {
   clearTimers();
   game.state = 'finish';
   game.currentQ = null;
-  game.busX = DOCK_X;
   game.steerInput = 0;
   game.idleT = 0;
   clearInputs();
@@ -1266,6 +1297,6 @@ async function boot() {
 }
 
 // penghubung untuk pengujian / debugging (tidak dipakai saat bermain)
-window.__busPintar = { game, save, world, sfx, tts: TTS, ui: UI, drive: DRIVE, content: { generateTrip, mulberry32 } };
+window.__busPintar = { game, save, world, sfx, tts: TTS, ui: UI, drive: DRIVE, lateralLimit, content: { generateTrip, mulberry32 } };
 
 boot();
