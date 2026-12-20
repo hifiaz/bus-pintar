@@ -548,57 +548,142 @@ body {
   opacity: 1;
   transform: translate(-50%, 0);
 }
-.steer {
+/* ---------- kontrol kemudi & pedal ---------- */
+.steer-cluster,
+.pedal-cluster {
   position: absolute;
   bottom: max(14px, env(safe-area-inset-bottom));
-  width: clamp(70px, 22vh, 108px);
-  aspect-ratio: 1;
+  display: flex;
+  align-items: flex-end;
+  gap: clamp(8px, 1.5vw, 12px);
+  z-index: 2;
+}
+.steer-cluster {
+  left: max(14px, env(safe-area-inset-left));
+}
+.pedal-cluster {
+  right: max(14px, env(safe-area-inset-right));
+}
+.steer-btn {
+  width: clamp(64px, 17.5vh, 96px);
+  height: clamp(64px, 17.5vh, 96px);
   border-radius: 50%;
   background: rgba(255, 253, 246, 0.94);
   border: 4px solid #ffffff;
   box-shadow: 0 6px 0 rgba(35, 64, 92, 0.28), 0 10px 24px rgba(0, 0, 0, 0.18);
-  font-size: clamp(26px, 8vh, 42px);
+  font-size: clamp(24px, 7vh, 38px);
   color: #ff9f1c;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   font-family: inherit;
-  transition: transform 0.07s ease, box-shadow 0.07s ease, background 0.1s ease, opacity 0.15s ease;
   padding: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition: transform 0.07s ease, box-shadow 0.07s ease, background 0.1s ease, opacity 0.15s ease;
 }
-.steer-left {
-  left: max(14px, env(safe-area-inset-left));
-}
-.steer-right {
-  right: max(14px, env(safe-area-inset-right));
-}
-.steer:active,
-.steer.pressed {
+.steer-btn:active,
+.steer-btn.pressed {
   transform: translateY(4px) scale(0.96);
   background: #ffe9b3;
   box-shadow: 0 2px 0 rgba(35, 64, 92, 0.28);
 }
-.steer.dim {
-  opacity: 0.38;
-  pointer-events: none;
+.steer-btn.dim {
+  opacity: 0.36;
+}
+.pedal {
+  border: 4px solid #ffffff;
+  border-radius: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  cursor: pointer;
+  font-family: inherit;
+  padding: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition: transform 0.07s ease, box-shadow 0.07s ease, opacity 0.15s ease, filter 0.15s ease;
+}
+.pedal.gas {
+  width: clamp(74px, 20vh, 106px);
+  height: clamp(86px, 24vh, 126px);
+  background: linear-gradient(#d9f7e2, #a6ecb9);
+  color: #14603a;
+  box-shadow: 0 6px 0 #3f9e62, 0 10px 22px rgba(0, 0, 0, 0.18);
+}
+.pedal.brake {
+  width: clamp(58px, 16vh, 84px);
+  height: clamp(70px, 19vh, 100px);
+  background: linear-gradient(#ffe7e2, #ffc4bb);
+  color: #8f2417;
+  box-shadow: 0 6px 0 #cf5a4c, 0 10px 22px rgba(0, 0, 0, 0.18);
+}
+.pedal-ico {
+  font-size: clamp(20px, 5.2vh, 30px);
+  line-height: 1.05;
+}
+.pedal-lbl {
+  font-size: clamp(9px, 1.9vh, 12px);
+  font-weight: 700;
+  letter-spacing: 1px;
+  line-height: 1;
+}
+.pedal:active,
+.pedal.pressed {
+  transform: translateY(4px) scale(0.97);
+}
+.pedal.gas:active,
+.pedal.gas.pressed {
+  box-shadow: 0 2px 0 #2f8a51;
+  filter: brightness(1.04);
+}
+.pedal.brake:active,
+.pedal.brake.pressed {
+  box-shadow: 0 2px 0 #b34a3d;
+  filter: brightness(1.03);
+}
+.pedal.dim {
+  opacity: 0.34;
+}
+.pedal.pulse {
+  animation: pedalPulse 0.8s ease-in-out infinite;
+}
+@keyframes pedalPulse {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: 0 6px 0 #3f9e62, 0 0 0 0 rgba(56, 193, 114, 0.55);
+  }
+  50% {
+    transform: scale(1.07);
+    box-shadow: 0 6px 0 #3f9e62, 0 0 0 12px rgba(56, 193, 114, 0);
+  }
 }
 .hud-hint {
   position: absolute;
   left: 50%;
-  bottom: max(20px, env(safe-area-inset-bottom));
+  bottom: max(18px, env(safe-area-inset-bottom));
   transform: translateX(-50%);
   background: rgba(35, 64, 92, 0.72);
   color: #fff;
-  padding: 6px 14px;
-  border-radius: 999px;
-  font-size: clamp(11px, 1.9vh, 14px);
+  padding: 6px 13px;
+  border-radius: 16px;
+  font-size: clamp(10px, 1.8vh, 13px);
   font-weight: 500;
+  line-height: 1.25;
   transition: opacity 0.35s ease;
   text-align: center;
-  max-width: 52vw;
+  max-width: min(44vw, 380px);
   pointer-events: none;
-  white-space: nowrap;
+  white-space: normal;
+  z-index: 1;
 }
 .hud-hint.fade {
   opacity: 0;
@@ -1232,8 +1317,8 @@ body {
     display: none;
   }
   .hud-hint {
-    bottom: calc(max(14px, env(safe-area-inset-bottom)) + clamp(78px, 22vh, 112px));
-    max-width: 80vw;
+    bottom: calc(max(14px, env(safe-area-inset-bottom)) + clamp(100px, 27vh, 142px));
+    max-width: 84vw;
     white-space: normal;
   }
   .hud-banner {
@@ -1244,5 +1329,22 @@ body {
   }
   .quiz-explain {
     bottom: clamp(112px, 24vh, 190px);
+  }
+  .steer-cluster,
+  .pedal-cluster {
+    gap: 8px;
+  }
+  .steer-btn {
+    width: clamp(64px, 15.5vw, 88px);
+    height: clamp(64px, 15.5vw, 88px);
+    font-size: clamp(22px, 6vw, 34px);
+  }
+  .pedal.gas {
+    width: clamp(64px, 18vw, 96px);
+    height: clamp(76px, 21.5vw, 116px);
+  }
+  .pedal.brake {
+    width: clamp(52px, 14.5vw, 78px);
+    height: clamp(64px, 17.5vw, 94px);
   }
 }

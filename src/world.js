@@ -16,6 +16,21 @@ const MODEL_NAMES = ['bus', 'tree', 'bush', 'house', 'house_b', 'house_c', 'buss
 const SCENERY_FAR = 150;
 const SCENERY_SPAN = 600;
 
+// ---------- bentuk jalan (tikungan) ----------
+// Posisi tengah jalan (offset x) sebagai fungsi jarak tempuh p (meter).
+// Dua gelombang sinus -> jalan berkelok S, tidak pernah lurus terus.
+export function roadCurve(p) {
+  return 6.0 * Math.sin(p / 29) + 2.3 * Math.sin(p / 13);
+}
+export function roadSlope(p) {
+  return (6.0 / 29) * Math.cos(p / 29) + (2.3 / 13) * Math.cos(p / 13);
+}
+const roadYaw = (p) => -Math.atan(roadSlope(p));
+
+const RIB_Z0 = 32;     // ujung jalan di belakang kamera
+const RIB_Z1 = -232;   // ujung jauh (tertutup kabut)
+const RIB_SEGS = 104;
+
 const mod = (a, n) => ((a % n) + n) % n;
 const hash = (i, s = 0) => {
   const x = Math.sin(i * 127.1 + s * 311.7) * 43758.5453;
@@ -125,37 +140,27 @@ export class World {
     scene.add(sun.target);
     this.sun = sun;
 
-    // Rumput
+    // Rumput (dasar luas; jalan berkelok di atasnya)
     const grassMat = new THREE.MeshStandardMaterial({ color: 0x74cf52, roughness: 0.95 });
-    const grass = new THREE.Mesh(new THREE.PlaneGeometry(420, 420), grassMat);
+    const grass = new THREE.Mesh(new THREE.PlaneGeometry(460, 460), grassMat);
     grass.rotation.x = -Math.PI / 2;
     grass.position.set(0, -0.04, -80);
     grass.receiveShadow = true;
     scene.add(grass);
 
-    // Jalan aspal
-    const roadMat = new THREE.MeshStandardMaterial({ color: 0x4d5666, roughness: 0.92 });
-    const road = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.1, 210), roadMat);
-    road.position.set(0, -0.05, -80);
-    road.receiveShadow = true;
-    scene.add(road);
-
-    // Trotoar kiri & kanan
-    const walkMat = new THREE.MeshStandardMaterial({ color: 0xf5e2c2, roughness: 0.9 });
-    for (const sx of [-1, 1]) {
-      const walk = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.14, 210), walkMat);
-      walk.position.set(sx * 5.2, 0.07, -80);
-      walk.receiveShadow = true;
-      scene.add(walk);
-    }
-
-    // Garis tepi jalan
-    const lineMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 });
-    for (const sx of [-1, 1]) {
-      const line = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.02, 210), lineMat);
-      line.position.set(sx * 4.05, 0.008, -80);
-      scene.add(line);
-    }
+    // ----- Jalan berkelok: pita (ribbon) yang dibentuk ulang tiap frame -----
+    const roadMat = new THREE.MeshStandardMaterial({ color: 0x4d5666, roughness: 0.92, side: THREE.DoubleSide });
+    const walkMat = new THREE.MeshStandardMaterial({ color: 0xf5e2c2, roughness: 0.9, side: THREE.DoubleSide });
+    const lineMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, side: THREE.DoubleSide });
+    const curbMat = new THREE.MeshStandardMaterial({ color: 0xd9c3a0, roughness: 0.9, side: THREE.DoubleSide });
+    this.ribbons = [];
+    this._addRibbon(-4.4, 4.4, 0.0, roadMat, true);       // aspal
+    this._addRibbon(-6.05, -4.4, 0.14, walkMat, true);    // trotoar kiri
+    this._addRibbon(4.4, 6.05, 0.14, walkMat, true);      // trotoar kanan
+    this._addRibbon(-4.4, -4.3, 0.145, curbMat, false);   // tepi trotoar kiri
+    this._addRibbon(4.3, 4.4, 0.145, curbMat, false);     // tepi trotoar kanan
+    this._addRibbon(-4.12, -3.98, 0.018, lineMat, false); // garis tepi kiri
+    this._addRibbon(3.98, 4.12, 0.018, lineMat, false);   // garis tepi kanan
 
     // Garis putus-putus tengah lajur (instanced, bergerak)
     this.dashCount = 46;
@@ -165,6 +170,38 @@ export class World {
     this.dashes = new THREE.InstancedMesh(dashGeo, lineMat, this.dashCount * 2);
     this.dashes.frustumCulled = false;
     scene.add(this.dashes);
+    this._updateRibbons(0);
+  }
+
+  _addRibbon(a, b, y, mat, receive) {
+    const pos = new Float32Array((RIB_SEGS + 1) * 2 * 3);
+    const idx = [];
+    for (let i = 0; i < RIB_SEGS; i++) {
+      const v = i * 2;
+      idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setIndex(idx);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.frustumCulled = false;
+    mesh.receiveShadow = !!receive;
+    mesh.matrixAutoUpdate = false;
+    this.scene.add(mesh);
+    this.ribbons.push({ pos, a, b, y });
+  }
+
+  _updateRibbons(traveled) {
+    for (const rb of this.ribbons) {
+      for (let i = 0; i <= RIB_SEGS; i++) {
+        const z = RIB_Z0 + ((RIB_Z1 - RIB_Z0) * i) / RIB_SEGS;
+        const c = roadCurve(traveled - z);
+        const o = i * 6;
+        rb.pos[o] = c + rb.a; rb.pos[o + 1] = rb.y; rb.pos[o + 2] = z;
+        rb.pos[o + 3] = c + rb.b; rb.pos[o + 4] = rb.y; rb.pos[o + 5] = z;
+      }
+      rb.pos.needsUpdate = true;
+    }
   }
 
   // ---------- aset Sculta: bus, halte, bintang, dan pemandangan ----------
@@ -368,46 +405,64 @@ export class World {
     this.traveled = s.traveled;
     const traveled = s.traveled;
 
-    // Bus
-    const busX = s.busX;
-    const rollTarget = THREE.MathUtils.clamp((s.busTargetX - busX) * 0.11, -0.085, 0.085);
-    this.roll = lerp(this.roll, rollTarget, 1 - Math.exp(-6 * dt));
+    // Jalan berkelok: bentuk ulang pita aspal, trotoar, garis
+    this._updateRibbons(traveled);
+
+    // Bus (busX dihitung relatif terhadap tengah jalan; dunia mengikuti kurva)
+    const curveX = roadCurve(traveled);
+    const busX = curveX + s.busX;
+    const steer = THREE.MathUtils.clamp(s.steer || 0, -1, 1);
+    const sp = THREE.MathUtils.clamp(s.speedRatio || 0, 0, 1);
+    const rollTarget = THREE.MathUtils.clamp(steer * (0.045 + 0.04 * sp), -0.09, 0.09);
+    this.roll = lerp(this.roll, rollTarget, 1 - Math.exp(-7 * dt));
     const pitchTarget = THREE.MathUtils.clamp(s.accel * -0.012, -0.045, 0.035);
     this.pitch = lerp(this.pitch, pitchTarget, 1 - Math.exp(-5 * dt));
+    const yaw = roadYaw(traveled) + steer * 0.09 * sp;
     this.busGroup.position.set(busX, 0, 0);
-    this.busGroup.rotation.set(this.pitch, 0, this.roll);
+    this.busGroup.rotation.set(this.pitch, yaw, this.roll);
     this.blob.position.x = busX;
+    this.blob.rotation.z = -yaw;
 
     // Halte terdekat
     if (this.stopObj) {
       if (typeof s.stopP === 'number') {
         const z = traveled - s.stopP;
-        this.stopObj.position.set(STOP_X, 0.14, z);
+        this.stopObj.position.set(roadCurve(s.stopP) + STOP_X, 0.14, z);
+        this.stopObj.rotation.y = roadYaw(s.stopP);
         this.stopObj.visible = z > -170 && z < 22;
       } else {
         this.stopObj.visible = false;
       }
     }
 
-    // Garis jalan putus-putus
+    // Garis jalan putus-putus (mengikuti kurva & arah jalan)
     for (let i = 0; i < 23; i++) {
       const z = -150 + mod(traveled - i * this.dashSpacing, this.dashSpan) + 0.0;
-      this._m.makeTranslation(-1.3, 0.012, z);
+      const p = traveled - z;
+      const c = roadCurve(p);
+      const yw = roadYaw(p);
+      this._e.set(0, yw, 0);
+      this._q.setFromEuler(this._e);
+      this._s.set(1, 1, 1);
+      this._v.set(c - 1.3, 0.012, z);
+      this._m.compose(this._v, this._q, this._s);
       this.dashes.setMatrixAt(i, this._m);
-      this._m.makeTranslation(1.3, 0.012, z);
+      this._v.set(c + 1.3, 0.012, z);
+      this._m.compose(this._v, this._q, this._s);
       this.dashes.setMatrixAt(23 + i, this._m);
     }
     this.dashes.instanceMatrix.needsUpdate = true;
 
-    // Pemandangan berulang
+    // Pemandangan berulang (ikut bergeser mengikuti lekukan jalan)
     for (const cls of this.classes) {
       const items = cls.items;
       for (let i = 0; i < items.length; i++) {
         const it = items[i];
         const z = -SCENERY_FAR + mod(traveled - it.p, SCENERY_SPAN);
-        this._e.set(0, it.rotY, 0);
+        const p = traveled - z;
+        this._e.set(0, it.rotY + roadYaw(p), 0);
         this._q.setFromEuler(this._e);
-        this._v.set(it.x, 0, z);
+        this._v.set(roadCurve(p) + it.x, 0, z);
         this._s.set(it.s, it.s, it.s);
         this._m.compose(this._v, this._q, this._s);
         for (const part of cls.parts) {
@@ -431,7 +486,7 @@ export class World {
             this._m.makeScale(0, 0, 0);
           } else {
             const z = traveled - st.p;
-            this._v.set(LANES[st.lane], STAR_Y + st.popT * 3.2, z);
+            this._v.set(roadCurve(st.p) + LANES[st.lane], STAR_Y + st.popT * 3.2, z);
             this._q.setFromEuler(this._e.set(0, time * 6 + st.phase, 0));
             this._s.set(k * 1.25, k * 1.25, k * 1.25);
             this._m.compose(this._v, this._q, this._s);
@@ -442,7 +497,7 @@ export class World {
             this._m.makeScale(0, 0, 0);
           } else {
             const bob = Math.sin(time * 3.2 + st.phase) * 0.13;
-            this._v.set(LANES[st.lane], STAR_Y + bob, z);
+            this._v.set(roadCurve(st.p) + LANES[st.lane], STAR_Y + bob, z);
             this._q.setFromEuler(this._e.set(0, time * 1.9 + st.phase, 0));
             this._s.set(0.95, 0.95, 0.95);
             this._m.compose(this._v, this._q, this._s);
@@ -461,36 +516,44 @@ export class World {
 
   _updateCamera(dt, time, s) {
     let px, py, pz, lx, ly, lz, fov, kp = 3.4, kl = 4.6, kf = 3.2;
-    const bx = s.busX;
+    const cx = roadCurve(s.traveled);      // offset kurva di posisi bus
+    const bx = cx + s.busX;                 // posisi dunia bus
     if (this.camMode === 'drive') {
-      const sp = s.speedRatio || 0;
-      px = bx * 0.5;
+      const sp = THREE.MathUtils.clamp(s.speedRatio || 0, 0, 1);
+      // kamera mengikuti arah jalan (menikung) di belakang bus
+      const slope = roadSlope(s.traveled);
+      const inv = 1 / Math.hypot(slope, 1);
+      const tx = slope * inv;               // arah maju satuan (x)
+      const tz = -inv;                      // arah maju satuan (z)
+      const behind = 10.4 - sp * 0.5;
+      const ahead = 9.0;
+      px = bx - tx * behind;
       py = 5.85 + sp * 0.35;
-      pz = 10.4 - sp * 0.5;
-      lx = bx * 0.72;
-      ly = 1.65;
-      lz = -8.5;
+      pz = -tz * behind;
+      lx = bx + tx * ahead;
+      ly = 1.55;
+      lz = tz * ahead;
       fov = 54 + sp * 5;
-      kp = 4.2; kl = 5.2;
+      kp = 5.0; kl = 6.0;
     } else if (this.camMode === 'quiz') {
-      px = 3.7 + Math.sin(time * 0.35) * 0.3;
+      px = cx + 3.7 + Math.sin(time * 0.35) * 0.3;
       py = 3.6;
       pz = 8.8;
-      lx = -4.8;
+      lx = cx - 4.8;
       ly = 3.15;
       lz = -0.4;
       fov = 48;
       kp = 2.6; kl = 3.4;
     } else if (this.camMode === 'finish') {
-      px = -6.3 + Math.sin(time * 0.32) * 0.7;
+      px = cx - 6.3 + Math.sin(time * 0.32) * 0.7;
       py = 2.9 + Math.sin(time * 0.4) * 0.18;
       pz = 7.6;
-      lx = 1.15;
+      lx = cx + 1.15;
       ly = 1.55;
       lz = 0.0;
       fov = 48;
     } else {
-      // menu
+      // menu (traveled = 0 -> cx = 0)
       px = -6.4 + Math.sin(time * 0.3) * 0.85;
       py = 2.9 + Math.sin(time * 0.42) * 0.2;
       pz = 7.6;

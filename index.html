@@ -82,9 +82,15 @@
 
         <div id="hud-banner" class="hud-banner"></div>
 
-        <button id="btn-left" class="steer steer-left" data-i18n-aria="leftAria" aria-label="Move left">◀</button>
-        <button id="btn-right" class="steer steer-right" data-i18n-aria="rightAria" aria-label="Move right">▶</button>
-        <div class="hud-hint" id="hud-hint" data-i18n="hudHint">Tap ⬅️ ➡️ to switch lanes</div>
+        <div class="steer-cluster">
+          <button id="btn-left" class="steer-btn" data-i18n-aria="steerLeftAria" aria-label="Steer left">◀</button>
+          <button id="btn-right" class="steer-btn" data-i18n-aria="steerRightAria" aria-label="Steer right">▶</button>
+        </div>
+        <div class="pedal-cluster">
+          <button id="btn-brake" class="pedal brake" data-i18n-aria="brakeAria" aria-label="Brake pedal"><span class="pedal-ico">🛑</span><span class="pedal-lbl" data-i18n="brakeLbl">BRAKE</span></button>
+          <button id="btn-gas" class="pedal gas" data-i18n-aria="gasAria" aria-label="Gas pedal"><span class="pedal-ico">⛽</span><span class="pedal-lbl" data-i18n="gasLbl">GAS</span></button>
+        </div>
+        <div class="hud-hint" id="hud-hint" data-i18n="hudHint">◀ ▶ steer · ⛽ gas · 🛑 brake</div>
       </section>
 
       <!-- ===== QUIZ AT THE BUS STOP ===== -->

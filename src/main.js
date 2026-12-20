@@ -36,12 +36,30 @@ function writeSave() {
 }
 
 // ---------- konstanta permainan ----------
-const CRUISE_SPEED = 12.5;   // m/s (tingkat santai)
-const CHALLENGE_SPEED = 14.5; // m/s (tingkat tantangan, lebih cepat)
+// Pengaturan mengemudi per tingkat: Easy = banyak bantuan, Challenge = manual penuh
+const DRIVE = {
+  santai: {
+    autoGas: true,    // bus jalan sendiri; GAS menambah kecepatan
+    autoSpeed: 8.0,   // m/s kecepatan santai otomatis
+    maxSpeed: 11.0,   // m/s batas saat menahan GAS
+    gasAccel: 4.5, brakeDecel: 9.5, coastDecel: 1.8,
+    autoBrake: 4.0,   // m/s^2 rem otomatis mendekati halte
+    steerSpeed: 3.1,  // m/s kecepatan setir ke samping
+    dockAt: 30,       // mulai parkir otomatis ke bahu kiri (m)
+  },
+  tantangan: {
+    autoGas: false,   // manual: tahan GAS baru jalan
+    autoSpeed: 0,
+    maxSpeed: 15.0,
+    gasAccel: 7.0, brakeDecel: 10.5, coastDecel: 1.7,
+    autoBrake: 6.5,
+    steerSpeed: 4.3,
+    dockAt: 12,
+  },
+};
 const PERFECT_BONUS = 5;     // ⭐ bonus bila semua soal tantangan benar sekali jawab
-const ACCEL = 7.5;           // m/s^2
-const BRAKE_ZONE = 26;       // mulai mengerem (m)
-const DOCK_ZONE = 30;        // mulai parkir ke lajur kiri (m)
+const MAX_REL_X = 3.0;       // batas kanan bus (relatif tengah jalan)
+const MIN_REL_X = -2.95;     // batas kiri bus (= posisi parkir di bahu kiri)
 const FIRST_STOP = 96;       // posisi halte pertama (m)
 const STOP_SPACING = 92;     // jarak antar halte (m)
 const TOTAL_STOPS = 5;
@@ -52,19 +70,33 @@ const sfx = new Sfx();
 let ready = false;
 
 const game = {
-  state: 'loading', // loading | menu | driving | braking | quiz | finish
+  state: 'loading', // loading | menu | driving | quiz | finish
   paused: false,
   mode: save.mode,
-  diff: 'santai', cruiseSpeed: CRUISE_SPEED,
+  diff: 'santai',
   traveled: 0, speed: 0, accel: 0,
-  busX: 0, busTargetX: 0, busTargetLane: 1,
+  busX: 0, steerInput: 0,
+  input: { left: false, right: false, gas: false, brake: false }, // tombol layar
+  keys: { left: false, right: false, gas: false, brake: false },  // keyboard
   stops: [], stopIndex: 0, questions: [], questionIndex: 0, stars: [],
   tripStars: 0, correctCount: 0, firstTryCount: 0, review: [],
   stopHadWrong: false, perfectStops: 0, perfectBonus: 0,
-  docking: false, bannerStopShown: false, steeredOnce: false,
+  docking: false, bannerStopShown: false, steeredOnce: false, idleT: 0,
   currentQ: null, quizLocked: false, wrongCount: 0, firstTry: true, countAnimId: 0,
   _lastPct: '',
 };
+const driveCfg = () => DRIVE[game.diff] || DRIVE.santai;
+const inputHeld = (k) => !!(game.input[k] || game.keys[k]);
+function steerInput() {
+  return (inputHeld('right') ? 1 : 0) - (inputHeld('left') ? 1 : 0);
+}
+function clearInputs() {
+  Object.keys(game.input).forEach((k) => { game.input[k] = false; game.keys[k] = false; });
+  game.steerInput = 0;
+  const g = $('btn-gas');
+  if (g) g.classList.remove('pulse');
+  if (game.state === 'driving') updateSteerButtons();
+}
 
 // ---------- timer yang bisa dibersihkan ----------
 let timers = [];
@@ -390,8 +422,9 @@ function openGarage() {
 }
 
 function openPause() {
-  if (!(game.state === 'driving' || game.state === 'braking') || game.paused) return;
+  if (game.state !== 'driving' || game.paused) return;
   game.paused = true;
+  clearInputs();
   TTS.stopSpeaking();
   sfx.setEngine(0, false);
   updateSteerButtons();
@@ -493,9 +526,16 @@ function updateHudProgress(dist) {
   }
 }
 function updateSteerButtons() {
-  const active = (game.state === 'driving' || game.state === 'braking') && !game.docking && !game.paused && !modalOpen();
-  $('btn-left').classList.toggle('dim', !active || game.busTargetLane <= 0);
-  $('btn-right').classList.toggle('dim', !active || game.busTargetLane >= 2);
+  const driving = game.state === 'driving' && !game.paused && !modalOpen();
+  const canSteer = driving && !game.docking;
+  $('btn-left').classList.toggle('dim', !canSteer || game.busX <= MIN_REL_X + 0.03);
+  $('btn-right').classList.toggle('dim', !canSteer || game.busX >= MAX_REL_X - 0.03);
+  $('btn-left').classList.toggle('pressed', canSteer && inputHeld('left'));
+  $('btn-right').classList.toggle('pressed', canSteer && inputHeld('right'));
+  $('btn-gas').classList.toggle('dim', !driving || game.docking);
+  $('btn-brake').classList.toggle('dim', !driving);
+  $('btn-gas').classList.toggle('pressed', driving && !game.docking && inputHeld('gas'));
+  $('btn-brake').classList.toggle('pressed', driving && inputHeld('brake'));
 }
 function bumpTripStars() {
   $('hud-stars').textContent = game.tripStars;
@@ -555,7 +595,6 @@ function startTrip(mode) {
   writeSave();
   game.diff = save.diff === 'tantangan' ? 'tantangan' : 'santai';
   const challenge = game.diff === 'tantangan';
-  game.cruiseSpeed = challenge ? CHALLENGE_SPEED : CRUISE_SPEED;
   game.questions = generateTrip(rng, mode, TOTAL_STOPS, { diff: game.diff });
   game.stops = Array.from({ length: TOTAL_STOPS }, (_, i) => FIRST_STOP + i * STOP_SPACING);
   game.stars = generateStars(rng, game.stops, challenge);
@@ -569,8 +608,10 @@ function startTrip(mode) {
   game.speed = 0;
   game.accel = 0;
   game.busX = 0;
-  game.busTargetX = 0;
-  game.busTargetLane = 1;
+  game.steerInput = 0;
+  clearInputs();
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  game.idleT = 0;
   game.tripStars = 0;
   game.correctCount = 0;
   game.firstTryCount = 0;
@@ -597,7 +638,7 @@ function startTrip(mode) {
   sfx.click();
   sfx.whoosh();
   sfx.startEngine();
-  setHint(T().hintCollect);
+  setHint(game.diff === 'tantangan' ? T().hintDrive : T().hintDriveEasy);
   showBanner(T().bannerStart, 2600);
 }
 
@@ -611,9 +652,9 @@ function goMenu() {
   game.speed = 0;
   game.accel = 0;
   game.busX = 0;
-  game.busTargetX = 0;
-  game.busTargetLane = 1;
+  game.steerInput = 0;
   game.docking = false;
+  clearInputs();
   closeModal();
   sfx.setEngine(0, false);
   world.setStars([]);
@@ -626,86 +667,115 @@ function goMenu() {
   updateSteerButtons();
 }
 
-function steer(dir) {
-  if (game.paused || modalOpen()) return;
-  if (!(game.state === 'driving' || game.state === 'braking')) return;
-  if (game.docking) return;
-  const lane = clamp(game.busTargetLane + dir, 0, 2);
-  if (lane === game.busTargetLane) return;
-  game.busTargetLane = lane;
-  game.busTargetX = LANES[lane];
-  sfx.laneSwitch();
-  updateSteerButtons();
-  if (!game.steeredOnce) {
-    game.steeredOnce = true;
-    setHint(T().hintCollect);
-  }
-}
-
 function step(dt) {
-  if (game.state === 'driving' || game.state === 'braking') {
-    const stopP = game.stops[game.stopIndex];
-    const dist = stopP - game.traveled;
-    const prevSpeed = game.speed;
+  if (game.state !== 'driving') return;
+  const cfg = driveCfg();
+  const stopP = game.stops[game.stopIndex];
+  let dist = stopP - game.traveled;
+  const prevSpeed = game.speed;
 
-    // Parkir otomatis ke lajur kiri saat mendekati halte
-    if (dist <= DOCK_ZONE && !game.docking) {
-      game.docking = true;
-      game.busTargetX = DOCK_X;
-      updateSteerButtons();
+  // Parkir otomatis ke bahu kiri saat mendekati halte
+  if (dist <= cfg.dockAt && !game.docking) {
+    game.docking = true;
+    sfx.brake();
+    updateSteerButtons();
+  }
+
+  // ----- setir (posisi relatif terhadap tengah jalan) -----
+  let steer = 0;
+  if (game.docking) {
+    // bus ditarik halus ke bahu kiri halte
+    const k = game.diff === 'tantangan' ? 5.8 : 7.5;
+    game.busX += (DOCK_X - game.busX) * (1 - Math.exp(-k * dt));
+    if (Math.abs(DOCK_X - game.busX) < 0.004) game.busX = DOCK_X;
+  } else {
+    steer = steerInput();
+    const sf = clamp(game.speed / 3.5, 0, 1); // belum bisa berbelok saat berhenti
+    game.busX = clamp(game.busX + steer * cfg.steerSpeed * sf * dt, MIN_REL_X, MAX_REL_X);
+    if (steer !== 0 && !game.steeredOnce) {
+      game.steeredOnce = true;
+      setHint(T().hintCollect);
     }
+  }
+  game.steerInput = steer;
 
-    if (dist > BRAKE_ZONE) {
-      if (game.state !== 'driving') game.state = 'driving';
-      game.speed = Math.min(game.cruiseSpeed, game.speed + ACCEL * dt);
-    } else {
-      if (game.state !== 'braking') {
-        game.state = 'braking';
-        sfx.brake();
-        updateSteerButtons();
-      }
-      const vTarget = dist < 0.7 ? Math.max(0.3, dist * 1.5) : Math.max(0.9, dist * 0.52);
-      game.speed = Math.min(game.speed, vTarget);
+  // ----- gas & rem -----
+  const gas = inputHeld('gas');
+  const brake = inputHeld('brake');
+  let accel;
+  if (game.docking) {
+    accel = 0;
+  } else if (brake) {
+    accel = -cfg.brakeDecel;
+  } else if (gas) {
+    accel = cfg.gasAccel;
+  } else if (cfg.autoGas) {
+    // Easy: jalan sendiri; lepas GAS kembali ke kecepatan santai
+    accel = game.speed < cfg.autoSpeed ? 4.2 : -cfg.coastDecel;
+  } else {
+    // Challenge: lepas GAS melambat pelan
+    accel = -cfg.coastDecel;
+  }
+  let speed = game.speed + accel * dt;
+  if (speed < 0) speed = 0;
+  if (speed > cfg.maxSpeed) speed = cfg.maxSpeed;
+  // pengaman: bus selalu berhenti tepat di halte (tidak pernah melewati halte)
+  // sekaligus jadi "rem otomatis" lembut saat mendekati halte
+  const vAllowed = Math.sqrt(2 * cfg.autoBrake * Math.max(0, dist));
+  if (speed > vAllowed) speed = vAllowed;
+
+  game.speed = speed;
+  game.accel = (speed - prevSpeed) / Math.max(dt, 0.001);
+  game.traveled += speed * dt;
+
+  if (game.traveled >= stopP) {
+    game.traveled = stopP;
+    game.speed = 0;
+    game.accel = 0;
+    arriveAtStop();
+    return;
+  }
+
+  // ambil bintang di jalan
+  for (const st of game.stars) {
+    if (st.collected) continue;
+    const z = game.traveled - st.p;
+    if (z > -1.0 && z < 1.7 && Math.abs(LANES[st.lane] - game.busX) < 1.3) collectStar(st);
+  }
+
+  sfx.setEngine(clamp(game.speed / cfg.maxSpeed, 0, 1), true);
+  updateHudProgress(dist);
+  updateSteerButtons();
+
+  if (dist < 66 && !game.bannerStopShown) {
+    game.bannerStopShown = true;
+    showBanner(T().bannerStopSoon, 2400);
+    setHint(T().hintStopSoon);
+  }
+  if (game.docking) {
+    setHint(T().hintDocking);
+  }
+
+  // Challenge: diam lama tanpa menekan GAS -> tombol GAS berdenyut & petunjuk muncul
+  const gasBtn = $('btn-gas');
+  if (game.speed < 0.05 && !game.docking && game.diff === 'tantangan') {
+    game.idleT += dt;
+    if (game.idleT > 1.2) {
+      gasBtn.classList.add('pulse');
+      setHint(T().hintDrive);
     }
-    game.accel = (game.speed - prevSpeed) / Math.max(dt, 0.001);
-    game.traveled += game.speed * dt;
-
-    if (game.traveled >= stopP) {
-      game.traveled = stopP;
-      game.speed = 0;
-      game.accel = 0;
-      arriveAtStop();
-      return;
-    }
-
-    // gerak ke samping
-    const dx = game.busTargetX - game.busX;
-    game.busX += dx * (1 - Math.exp(-7.5 * dt));
-    if (Math.abs(dx) < 0.002) game.busX = game.busTargetX;
-
-    // ambil bintang
-    for (const st of game.stars) {
-      if (st.collected) continue;
-      const z = game.traveled - st.p;
-      if (z > -1.0 && z < 1.7 && Math.abs(LANES[st.lane] - game.busX) < 1.3) collectStar(st);
-    }
-
-    sfx.setEngine(game.speed / game.cruiseSpeed, true);
-    updateHudProgress(dist);
-
-    if (dist < 66 && !game.bannerStopShown) {
-      game.bannerStopShown = true;
-      showBanner(T().bannerStopSoon, 2400);
-      setHint(T().hintStopSoon);
-    }
-    if (game.docking) {
-      setHint(T().hintDocking);
-    }
+  } else if (game.idleT > 0) {
+    game.idleT = 0;
+    gasBtn.classList.remove('pulse');
   }
 }
 
 function arriveAtStop() {
   game.state = 'quiz';
+  game.busX = DOCK_X;
+  game.steerInput = 0;
+  game.idleT = 0;
+  $('btn-gas').classList.remove('pulse');
   sfx.setEngine(0, false);
   updateSteerButtons();
   setHint('');
@@ -970,13 +1040,15 @@ function finishQuestion() {
   game.docking = false;
   game.bannerStopShown = false;
   game.stopHadWrong = false;
-  game.busTargetLane = 0;
-  game.busTargetX = LANES[0];
+  game.steeredOnce = false;
+  game.idleT = 0;
+  game.steerInput = 0;
   game.busX = DOCK_X;
+  $('btn-gas').classList.remove('pulse');
   sfx.whoosh();
   updateHudStopLabel();
   updateSteerButtons();
-  setHint(T().hintCollect2);
+  setHint(game.diff === 'tantangan' ? T().hintDriveNext : T().hintDriveNextEasy);
   showBanner(T().bannerNextStop, 2200);
 }
 
@@ -984,8 +1056,10 @@ function finishTrip() {
   clearTimers();
   game.state = 'finish';
   game.currentQ = null;
-  game.busTargetX = DOCK_X;
   game.busX = DOCK_X;
+  game.steerInput = 0;
+  game.idleT = 0;
+  clearInputs();
   TTS.stopSpeaking();
   sfx.setEngine(0, false);
   sfx.fanfare();
@@ -1020,12 +1094,12 @@ function finishTrip() {
 // Loop utama
 // ============================================================
 function viewState() {
-  const onRoad = game.state === 'driving' || game.state === 'braking' || game.state === 'quiz';
+  const onRoad = game.state === 'driving' || game.state === 'quiz';
   return {
     traveled: game.traveled,
     busX: game.busX,
-    busTargetX: game.busTargetX,
-    speedRatio: clamp(game.speed / game.cruiseSpeed, 0, 1),
+    steer: game.steerInput,
+    speedRatio: clamp(game.speed / driveCfg().maxSpeed, 0, 1),
     accel: game.accel,
     stopP: onRoad ? game.stops[game.stopIndex] : null,
   };
@@ -1090,47 +1164,71 @@ function bindInputs() {
       setDiff(b.dataset.diff);
     });
   });
-  const press = (el, fn) => {
+  // ----- tombol kemudi ◀ ▶ & pedal GAS / REM (tahan untuk menekan) -----
+  const holdBtn = (el, name) => {
     el.addEventListener('pointerdown', (e) => {
       e.preventDefault();
-      fn();
+      sfx.unlock();
+      try { el.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+      if (!game.input[name]) {
+        game.input[name] = true;
+        if (name === 'gas' || name === 'brake') sfx.click();
+        updateSteerButtons();
+      }
     });
+    const release = () => {
+      if (!game.input[name]) return;
+      game.input[name] = false;
+      if (name === 'gas') $('btn-gas').classList.remove('pulse');
+      updateSteerButtons();
+    };
+    el.addEventListener('pointerup', release);
+    el.addEventListener('pointercancel', release);
+    el.addEventListener('lostpointercapture', release);
     el.addEventListener('contextmenu', (e) => e.preventDefault());
   };
-  press($('btn-left'), () => { sfx.unlock(); steer(-1); });
-  press($('btn-right'), () => { sfx.unlock(); steer(1); });
+  holdBtn($('btn-left'), 'left');
+  holdBtn($('btn-right'), 'right');
+  holdBtn($('btn-gas'), 'gas');
+  holdBtn($('btn-brake'), 'brake');
 
+  const KEYMAP = {
+    ArrowLeft: 'left', a: 'left', A: 'left',
+    ArrowRight: 'right', d: 'right', D: 'right',
+    ArrowUp: 'gas', w: 'gas', W: 'gas', ' ': 'gas',
+    ArrowDown: 'brake', s: 'brake', S: 'brake',
+  };
   window.addEventListener('keydown', (e) => {
-    if (e.repeat) return;
-    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { sfx.unlock(); steer(-1); }
-    else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { sfx.unlock(); steer(1); }
-    else if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
-      if (game.state === 'driving' || game.state === 'braking') {
+    if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
+      if (e.repeat) return;
+      if (game.state === 'driving') {
         if (game.paused) { const b = $('btn-resume'); if (b) b.click(); } else openPause();
       }
+      return;
+    }
+    const k = KEYMAP[e.key];
+    if (!k) return;
+    if (e.key === ' ' || e.key.indexOf('Arrow') === 0) e.preventDefault();
+    if (e.repeat) return;
+    sfx.unlock();
+    if (!game.keys[k]) {
+      game.keys[k] = true;
+      updateSteerButtons();
     }
   });
-
-  // geser (swipe) di layar untuk pindah lajur
-  let swipe = null;
-  $('stage').addEventListener('touchstart', (e) => {
-    const t = e.changedTouches[0];
-    swipe = { x: t.clientX, y: t.clientY };
-  }, { passive: true });
-  $('stage').addEventListener('touchend', (e) => {
-    if (!swipe) return;
-    const t = e.changedTouches[0];
-    const dx = t.clientX - swipe.x;
-    const dy = t.clientY - swipe.y;
-    swipe = null;
-    if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) * 1.25) steer(dx > 0 ? 1 : -1);
-  }, { passive: true });
+  window.addEventListener('keyup', (e) => {
+    const k = KEYMAP[e.key];
+    if (!k || !game.keys[k]) return;
+    game.keys[k] = false;
+    updateSteerButtons();
+  });
 
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && (game.state === 'driving' || game.state === 'braking') && !game.paused) openPause();
+    if (document.hidden && game.state === 'driving' && !game.paused) openPause();
   });
   window.addEventListener('blur', () => {
-    if ((game.state === 'driving' || game.state === 'braking') && !game.paused) openPause();
+    clearInputs();
+    if (game.state === 'driving' && !game.paused) openPause();
   });
   // cegah menu konteks / zoom bawaan WebView saat anak menekan lama
   document.addEventListener('gesturestart', (e) => e.preventDefault());
@@ -1168,6 +1266,6 @@ async function boot() {
 }
 
 // penghubung untuk pengujian / debugging (tidak dipakai saat bermain)
-window.__busPintar = { game, save, world, sfx, tts: TTS, ui: UI, content: { generateTrip, mulberry32 } };
+window.__busPintar = { game, save, world, sfx, tts: TTS, ui: UI, drive: DRIVE, content: { generateTrip, mulberry32 } };
 
 boot();
