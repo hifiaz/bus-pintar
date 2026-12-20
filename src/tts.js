@@ -177,7 +177,7 @@ export async function playClip(lang, key) {
   const ctx = getActx();
   if (!ctx) return false;
   const c = loadClip(lang, key);
-  const buf = c.state === 'ok' ? c.buffer : await withTimeout(c.promise, 2200);
+  const buf = c.state === 'ok' ? c.buffer : await withTimeout(c.promise, 3200);
   if (my !== seq) return true;
   if (!buf) return false;
   const started = startSource(ctx, buf);
@@ -200,13 +200,13 @@ export async function playSequence(lang, keys, opts = {}) {
   cancelNative();
   const ctx = getActx();
   if (!ctx) return false;
-  const first = await withTimeout(loadClip(lang, keys[0]).promise, 1800);
+  const first = await withTimeout(loadClip(lang, keys[0]).promise, 2600);
   if (my !== seq) return false;
   if (!first) return false;
   for (let i = 0; i < keys.length; i++) {
     if (my !== seq) return true;
     const c = loadClip(lang, keys[i]);
-    const buf = c.state === 'ok' ? c.buffer : await withTimeout(c.promise, 900);
+    const buf = c.state === 'ok' ? c.buffer : await withTimeout(c.promise, 2400);
     if (my !== seq) return true;
     if (opts.onStep) { try { opts.onStep(i); } catch (_) { /* ignore */ } }
     if (buf) {

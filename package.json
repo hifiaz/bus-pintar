@@ -1,7 +1,7 @@
 {
   "name": "bus-pintar",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "description": "Bus Pintar - game simulator bus edukasi untuk anak (belajar angka & huruf bahasa Inggris)",
   "scripts": {

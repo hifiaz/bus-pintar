@@ -45,6 +45,14 @@
         <div class="menu-panel paper">
           <div class="panel-title" data-i18n="panelTitle">What do you want to learn today?</div>
           <div class="modes" id="mode-list"></div>
+          <div class="diff-row">
+            <span class="diff-label" data-i18n="diffLabel">Level</span>
+            <div class="diff-toggle" role="group" data-i18n-aria="diffAria" aria-label="Choose level">
+              <button class="diff-btn" data-diff="santai" aria-pressed="true">😊 <span data-i18n="diffEasy">Easy</span></button>
+              <button class="diff-btn" data-diff="tantangan" aria-pressed="false">🔥 <span data-i18n="diffHard">Challenge</span></button>
+            </div>
+          </div>
+          <div class="diff-note" id="diff-note"></div>
           <button id="btn-start" class="btn btn-primary btn-xl" data-i18n="start">▶&nbsp; Start Driving</button>
           <div class="menu-meta">
             <div class="pill pill-stars">⭐ <b id="menu-stars">0</b></div>
@@ -84,7 +92,7 @@
         <div class="quiz-top paper" id="quiz-top">
           <div class="quiz-avatar"><span id="quiz-avatar">👧</span></div>
           <div class="quiz-bubble">
-            <div class="quiz-who"><b id="quiz-name">Sari</b> <span id="quiz-who-text">wants to ride!</span></div>
+            <div class="quiz-who"><b id="quiz-name">Sari</b> <span id="quiz-who-text">wants to ride!</span><span id="quiz-part" class="quiz-part hidden"></span></div>
             <div class="quiz-q-en" id="quiz-q-en"></div>
             <div class="quiz-q-id" id="quiz-q-id"></div>
             <div class="quiz-visual" id="quiz-visual"></div>

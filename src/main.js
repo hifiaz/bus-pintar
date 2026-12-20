@@ -15,7 +15,7 @@ const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
 
 // ---------- simpan progres ----------
 const SAVE_KEY = 'buspintar_save_v1';
-const DEFAULT_SAVE = { stars: 0, best: 0, bus: 0, mode: 'campur', sound: true, trips: 0, correctTotal: 0, lang: 'en' };
+const DEFAULT_SAVE = { stars: 0, best: 0, bus: 0, mode: 'campur', diff: 'santai', sound: true, trips: 0, correctTotal: 0, lang: 'en' };
 function loadSave() {
   try {
     const raw = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}');
@@ -23,6 +23,7 @@ function loadSave() {
     if (!MODES[s.mode]) s.mode = 'campur';
     if (!BUS_PRESETS[s.bus]) s.bus = 0;
     if (s.lang !== 'en' && s.lang !== 'id') s.lang = 'en';
+    if (s.diff !== 'santai' && s.diff !== 'tantangan') s.diff = 'santai';
     s.stars = Number(s.stars) || 0;
     return s;
   } catch (_) {
@@ -35,7 +36,9 @@ function writeSave() {
 }
 
 // ---------- konstanta permainan ----------
-const CRUISE_SPEED = 12.5;   // m/s
+const CRUISE_SPEED = 12.5;   // m/s (tingkat santai)
+const CHALLENGE_SPEED = 14.5; // m/s (tingkat tantangan, lebih cepat)
+const PERFECT_BONUS = 5;     // ⭐ bonus bila semua soal tantangan benar sekali jawab
 const ACCEL = 7.5;           // m/s^2
 const BRAKE_ZONE = 26;       // mulai mengerem (m)
 const DOCK_ZONE = 30;        // mulai parkir ke lajur kiri (m)
@@ -52,10 +55,12 @@ const game = {
   state: 'loading', // loading | menu | driving | braking | quiz | finish
   paused: false,
   mode: save.mode,
+  diff: 'santai', cruiseSpeed: CRUISE_SPEED,
   traveled: 0, speed: 0, accel: 0,
   busX: 0, busTargetX: 0, busTargetLane: 1,
-  stops: [], stopIndex: 0, questions: [], stars: [],
+  stops: [], stopIndex: 0, questions: [], questionIndex: 0, stars: [],
   tripStars: 0, correctCount: 0, firstTryCount: 0, review: [],
+  stopHadWrong: false, perfectStops: 0, perfectBonus: 0,
   docking: false, bannerStopShown: false, steeredOnce: false,
   currentQ: null, quizLocked: false, wrongCount: 0, firstTry: true, countAnimId: 0,
   _lastPct: '',
@@ -237,16 +242,31 @@ function speakQ(q) {
   const lang = save.lang;
   TTS.stopSpeaking();
   if (!q || !save.sound) return;
+  const fallback = () => {
+    if (save.sound && game.state === 'quiz' && game.currentQ === q) {
+      TTS.speak(q.prompt[lang], { lang: speechLang(lang), rate: 0.84 });
+    }
+  };
+  const seq = q.audioSeq && q.audioSeq[lang];
+  if (seq && seq.length) {
+    TTS.playSequence(lang, seq).then((ok) => { if (!ok) fallback(); });
+    return;
+  }
   const key = q.audio && q.audio[lang];
   if (key) {
-    TTS.playClip(lang, key).then((ok) => {
-      if (!ok && save.sound && game.state === 'quiz' && game.currentQ === q) {
-        TTS.speak(q.prompt[lang], { lang: speechLang(lang), rate: 0.84 });
-      }
-    });
+    TTS.playClip(lang, key).then((ok) => { if (!ok) fallback(); });
   } else {
-    TTS.speak(q.prompt[lang], { lang: speechLang(lang), rate: 0.84 });
+    fallback();
   }
+}
+
+// Semua klip yang dipakai satu soal (klip tunggal + rangkaian) untuk di-preload
+function questionClips(q, lang) {
+  const keys = [];
+  if (q.audio && q.audio[lang]) keys.push(q.audio[lang]);
+  if (q.audioSeq && q.audioSeq[lang]) keys.push(...q.audioSeq[lang]);
+  if (q.hint && q.hint.audio && q.hint.audio[lang]) keys.push(q.hint.audio[lang]);
+  return keys;
 }
 
 function speakPraise(q) {
@@ -302,7 +322,29 @@ function renderMenu() {
     ml.appendChild(b);
   });
   $('menu-stars').textContent = save.stars;
+  updateDiffUI();
   updateSoundButtons();
+}
+
+function updateDiffUI() {
+  const t = T();
+  document.querySelectorAll('.diff-btn').forEach((b) => {
+    const on = b.dataset.diff === save.diff;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.title = on ? '' : (save.diff === 'tantangan' ? t.diffHintEasy : t.diffHintHard);
+  });
+  const note = $('diff-note');
+  if (note) note.textContent = save.diff === 'tantangan' ? t.diffHintHard : t.diffHintEasy;
+}
+
+function setDiff(diff) {
+  if (diff !== 'santai' && diff !== 'tantangan') return;
+  if (save.diff === diff) return;
+  save.diff = diff;
+  writeSave();
+  sfx.click();
+  renderMenu();
 }
 
 function shade(hex, amt) {
@@ -381,24 +423,30 @@ function openPause() {
 }
 
 function openFinishModal() {
-  const total = TOTAL_STOPS;
-  const starsHtml = Array.from({ length: total }, (_, i) =>
-    `<span class="${i < game.firstTryCount ? '' : 'dim-star'}">⭐</span>`).join('');
+  const total = game.questions.length;
+  const t = T();
+  // 1 bintang untuk tiap halte yang semua soalnya dijawab benar sejak percobaan pertama
+  const starsHtml = Array.from({ length: TOTAL_STOPS }, (_, i) =>
+    `<span class="${i < game.perfectStops ? '' : 'dim-star'}">⭐</span>`).join('');
   const reviewHtml = game.review.map((r) =>
     `<div class="review-chip"><span>${r.emoji}</span>${escapeHtml(r.main)}</div>`).join('');
+  const challengePill = game.diff === 'tantangan' ? `<div class="pill pill-mode">${t.finishChallenge}</div>` : '';
+  const perfectPill = game.perfectBonus > 0 ? `<div class="pill pill-perfect">${t.perfectBonus(game.perfectBonus)}</div>` : '';
   openModal(`
-    <h2 class="modal-title">${T().finishTitle}</h2>
-    <p class="modal-sub">${T().finishSub(game.correctCount, total)}</p>
+    <h2 class="modal-title">${t.finishTitle}</h2>
+    <p class="modal-sub">${t.finishSub(TOTAL_STOPS, TOTAL_STOPS)}</p>
     <div class="finish-stars">${starsHtml}</div>
     <div class="finish-stats">
-      <div class="pill">${T().statStars(game.tripStars)}</div>
-      <div class="pill">${T().statCorrect(game.correctCount, total)}</div>
-      <div class="pill">${T().statFirstTry(game.firstTryCount)}</div>
+      <div class="pill">${t.statStars(game.tripStars)}</div>
+      <div class="pill">${t.statCorrect(game.correctCount, total)}</div>
+      <div class="pill">${t.statFirstTry(game.firstTryCount)}</div>
+      ${perfectPill}
+      ${challengePill}
     </div>
     <div class="review-list">${reviewHtml}</div>
     <div class="modal-actions">
-      <button class="btn btn-green" id="btn-again">${T().playAgain}</button>
-      <button class="btn btn-ghost" id="btn-finish-menu">${T().menu}</button>
+      <button class="btn btn-green" id="btn-again">${t.playAgain}</button>
+      <button class="btn btn-ghost" id="btn-finish-menu">${t.menu}</button>
     </div>
   `);
   $('btn-again').onclick = () => {
@@ -460,15 +508,19 @@ function bumpTripStars() {
 // ============================================================
 // Alur permainan
 // ============================================================
-function generateStars(rng, stops) {
+function generateStars(rng, stops, challenge = false) {
   const stars = [];
   let prev = 10;
+  let prevLane = -1;
   for (const stopP of stops) {
     let p = prev + 8;
     const end = stopP - 28;
     while (p < end) {
-      const lane = Math.floor(rng() * 3);
-      const count = 3 + Math.floor(rng() * 3);
+      let lane = Math.floor(rng() * 3);
+      if (challenge && lane === prevLane) lane = (lane + 1 + Math.floor(rng() * 2)) % 3;
+      prevLane = lane;
+      // tingkat tantangan: barisan bintang lebih panjang & pindah lajur terus
+      const count = (challenge ? 4 : 3) + Math.floor(rng() * 3);
       for (let k = 0; k < count && p + k * 2.3 < end; k++) {
         stars.push({ p: p + k * 2.3, lane, collected: false, popT: 0, phase: rng() * 6.283 });
       }
@@ -501,11 +553,18 @@ function startTrip(mode) {
   game.mode = mode;
   save.mode = mode;
   writeSave();
-  game.questions = generateTrip(rng, mode, TOTAL_STOPS);
+  game.diff = save.diff === 'tantangan' ? 'tantangan' : 'santai';
+  const challenge = game.diff === 'tantangan';
+  game.cruiseSpeed = challenge ? CHALLENGE_SPEED : CRUISE_SPEED;
+  game.questions = generateTrip(rng, mode, TOTAL_STOPS, { diff: game.diff });
   game.stops = Array.from({ length: TOTAL_STOPS }, (_, i) => FIRST_STOP + i * STOP_SPACING);
-  game.stars = generateStars(rng, game.stops);
+  game.stars = generateStars(rng, game.stops, challenge);
   world.setStars(game.stars);
   game.stopIndex = 0;
+  game.questionIndex = 0;
+  game.stopHadWrong = false;
+  game.perfectStops = 0;
+  game.perfectBonus = 0;
   game.traveled = 0;
   game.speed = 0;
   game.accel = 0;
@@ -598,7 +657,7 @@ function step(dt) {
 
     if (dist > BRAKE_ZONE) {
       if (game.state !== 'driving') game.state = 'driving';
-      game.speed = Math.min(CRUISE_SPEED, game.speed + ACCEL * dt);
+      game.speed = Math.min(game.cruiseSpeed, game.speed + ACCEL * dt);
     } else {
       if (game.state !== 'braking') {
         game.state = 'braking';
@@ -631,7 +690,7 @@ function step(dt) {
       if (z > -1.0 && z < 1.7 && Math.abs(LANES[st.lane] - game.busX) < 1.3) collectStar(st);
     }
 
-    sfx.setEngine(game.speed / CRUISE_SPEED, true);
+    sfx.setEngine(game.speed / game.cruiseSpeed, true);
     updateHudProgress(dist);
 
     if (dist < 66 && !game.bannerStopShown) {
@@ -658,12 +717,14 @@ function arriveAtStop() {
 // Kuis di halte
 // ============================================================
 function startQuiz() {
-  const q = game.questions[game.stopIndex];
+  const q = game.questions[game.questionIndex];
+  game.stopIndex = q.stopIndex;
   game.currentQ = q;
   game.quizLocked = false;
   game.wrongCount = 0;
   game.firstTry = true;
   game.countAnimId++;
+  if (q.partIndex === 0) game.stopHadWrong = false;
 
   $('hud').classList.add('hidden');
   $('quiz').classList.remove('hidden');
@@ -671,10 +732,18 @@ function startQuiz() {
   $('quiz-avatar').textContent = q.passenger.emoji;
   $('quiz-name').textContent = passengerName(q.passenger);
   $('quiz-who-text').textContent = T().whoRides;
+  const partEl = $('quiz-part');
+  if (q.partTotal > 1) {
+    partEl.textContent = T().partLabel(q.partIndex + 1, q.partTotal);
+    partEl.classList.remove('hidden');
+  } else {
+    partEl.textContent = '';
+    partEl.classList.add('hidden');
+  }
   // baris utama memakai bahasa yang dipilih, baris bantuan memakai bahasa lainnya
   $('quiz-q-en').textContent = q.prompt[lang];
   $('quiz-q-id').textContent = q.prompt[otherLang(lang)];
-  TTS.preload(lang, [q.audio && q.audio[lang], q.hint && q.hint.audio && q.hint.audio[lang], 'praise_1', 'praise_2', 'praise_3', 'praise_4', 'finish']);
+  TTS.preload(lang, [...questionClips(q, lang), 'praise_1', 'praise_2', 'praise_3', 'praise_4', 'finish']);
 
   const hintEl = $('quiz-hint');
   hintEl.classList.add('hidden');
@@ -688,20 +757,57 @@ function startQuiz() {
   vis.className = 'quiz-visual';
   if (q.visual.type === 'count') {
     vis.classList.add('counting');
-    for (let i = 0; i < q.visual.count; i++) {
-      const s = document.createElement('span');
-      s.className = 'count-item';
-      s.innerHTML = `${q.visual.emoji}<i class="count-num">${i + 1}</i>`;
-      vis.appendChild(s);
+    if (q.visual.split && q.visual.groups) {
+      // dua kelompok gambar: "3 apel + 2 apel"
+      let n = 0;
+      q.visual.groups.forEach((size, gi) => {
+        if (gi > 0) {
+          const plus = document.createElement('span');
+          plus.className = 'count-plus';
+          plus.textContent = '+';
+          vis.appendChild(plus);
+        }
+        const group = document.createElement('span');
+        group.className = 'count-group';
+        for (let i = 0; i < size; i++) {
+          n++;
+          const s = document.createElement('span');
+          s.className = 'count-item';
+          s.innerHTML = `${q.visual.emoji}<i class="count-num">${n}</i>`;
+          group.appendChild(s);
+        }
+        vis.appendChild(group);
+      });
+    } else {
+      for (let i = 0; i < q.visual.count; i++) {
+        const s = document.createElement('span');
+        s.className = 'count-item';
+        s.innerHTML = `${q.visual.emoji}<i class="count-num">${i + 1}</i>`;
+        vis.appendChild(s);
+      }
     }
   } else if (q.visual.type === 'word') {
     vis.innerHTML = `<div class="word-visual"><span class="word-emoji">${q.visual.emoji}</span><span class="word-text">${escapeHtml(q.visual.word)}</span></div>`;
+  } else if (q.visual.type === 'missing') {
+    const parts = q.visual.display.split('').map((ch) =>
+      ch === '_' ? '<i class="word-blank">?</i>' : escapeHtml(ch)).join('');
+    vis.innerHTML = `<div class="word-visual missing"><span class="word-emoji">${q.visual.emoji}</span><span class="word-text">${parts}</span></div>`;
+  } else if (q.visual.type === 'seq') {
+    const isNum = q.visual.num !== undefined;
+    const val = isNum ? escapeHtml(String(q.visual.num)) : escapeHtml(q.visual.letter);
+    const box = (txt, mystery) => `<span class="seq-item${mystery ? ' mystery' : ''}">${txt}</span>`;
+    const arrow = q.visual.dir === 'after' ? '→' : '←';
+    const html = q.visual.dir === 'after'
+      ? box(val, false) + `<span class="seq-arrow">${arrow}</span>` + box('?', true)
+      : box('?', true) + `<span class="seq-arrow">${arrow}</span>` + box(val, false);
+    vis.innerHTML = `<div class="seq-visual">${html}</div>`;
   } else {
     vis.innerHTML = `<div class="listen-visual"><span class="listen-emoji">👂</span><span>${escapeHtml(T().listenTip)}</span></div>`;
   }
 
   const wrap = $('quiz-options');
   wrap.innerHTML = '';
+  wrap.classList.toggle('four', q.options.length > 3);
   q.options.forEach((opt) => {
     const b = document.createElement('button');
     b.className = 'opt-card';
@@ -749,7 +855,8 @@ function onAnswer(key, btn) {
       if (game.state !== 'quiz' || game.currentQ !== q) return;
       sfx.board();
       const sub = $('explain-sub');
-      if (sub) sub.textContent = T().onboard(passengerName(q.passenger));
+      const lastPart = q.partIndex >= q.partTotal - 1;
+      if (sub) sub.textContent = lastPart ? T().onboard(passengerName(q.passenger)) : T().almostOnboard(passengerName(q.passenger));
     });
     after(1000, () => {
       if (game.state !== 'quiz' || game.currentQ !== q) return;
@@ -766,11 +873,14 @@ function onAnswer(key, btn) {
   } else {
     game.wrongCount++;
     game.firstTry = false;
+    game.stopHadWrong = true;
     btn.classList.add('wrong');
     sfx.wrong();
     after(460, () => btn.classList.remove('wrong'));
     if (game.wrongCount >= 2) btn.classList.add('dim');
-    showHintFor(q);
+    // santai: petunjuk muncul di kesalahan pertama; tantangan: baru di kesalahan kedua
+    const hintAt = game.diff === 'tantangan' ? 2 : 1;
+    if (game.wrongCount >= hintAt) showHintFor(q);
   }
 }
 
@@ -835,11 +945,22 @@ function showHintFor(q) {
 
 function finishQuestion() {
   TTS.stopSpeaking();
+  const cur = game.currentQ;
+  const next = game.questions[game.questionIndex + 1];
+  // tingkat tantangan: masih ada soal lain di halte yang sama (penumpang bertanya 2x)
+  if (next && cur && next.stopIndex === cur.stopIndex) {
+    game.questionIndex++;
+    startQuiz();
+    return;
+  }
+  // halte selesai
+  if (!game.stopHadWrong) game.perfectStops++;
   game.stopIndex++;
-  if (game.stopIndex >= TOTAL_STOPS) {
+  if (game.stopIndex >= TOTAL_STOPS || !next) {
     finishTrip();
     return;
   }
+  game.questionIndex++;
   game.countAnimId++;
   $('quiz').classList.add('hidden');
   $('hud').classList.remove('hidden');
@@ -848,6 +969,7 @@ function finishQuestion() {
   game.currentQ = null;
   game.docking = false;
   game.bannerStopShown = false;
+  game.stopHadWrong = false;
   game.busTargetLane = 0;
   game.busTargetX = LANES[0];
   game.busX = DOCK_X;
@@ -870,6 +992,13 @@ function finishTrip() {
   world.setCameraMode('finish');
   $('quiz').classList.add('hidden');
   $('hud').classList.add('hidden');
+  // tingkat tantangan: semua soal benar sejak percobaan pertama → bonus bintang
+  const totalQ = game.questions.length;
+  if (game.diff === 'tantangan' && game.correctCount === totalQ && game.firstTryCount === totalQ) {
+    game.perfectBonus = PERFECT_BONUS;
+    game.tripStars += PERFECT_BONUS;
+    save.stars += PERFECT_BONUS;
+  }
   save.trips = (save.trips || 0) + 1;
   save.best = Math.max(save.best || 0, game.tripStars);
   save.correctTotal = (save.correctTotal || 0) + game.correctCount;
@@ -896,7 +1025,7 @@ function viewState() {
     traveled: game.traveled,
     busX: game.busX,
     busTargetX: game.busTargetX,
-    speedRatio: clamp(game.speed / CRUISE_SPEED, 0, 1),
+    speedRatio: clamp(game.speed / game.cruiseSpeed, 0, 1),
     accel: game.accel,
     stopP: onRoad ? game.stops[game.stopIndex] : null,
   };
@@ -953,6 +1082,12 @@ function bindInputs() {
       sfx.unlock();
       sfx.click();
       setLanguage(b.dataset.lang);
+    });
+  });
+  document.querySelectorAll('.diff-btn').forEach((b) => {
+    b.addEventListener('click', () => {
+      sfx.unlock();
+      setDiff(b.dataset.diff);
     });
   });
   const press = (el, fn) => {
@@ -1033,6 +1168,6 @@ async function boot() {
 }
 
 // penghubung untuk pengujian / debugging (tidak dipakai saat bermain)
-window.__busPintar = { game, save, world, sfx, tts: TTS, ui: UI };
+window.__busPintar = { game, save, world, sfx, tts: TTS, ui: UI, content: { generateTrip, mulberry32 } };
 
 boot();

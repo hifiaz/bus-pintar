@@ -2,34 +2,47 @@
 
 Game simulator bus 3D yang ramah anak untuk belajar **angka (1–10)** dan **huruf (A–Z)** bahasa Inggris, dengan teks bantuan bahasa Indonesia di setiap pertanyaan. Aplikasi **dua bahasa (English & Indonesia)** dengan **bahasa default English**.
 
+Tersedia dua tingkat: **😊 Easy / Santai** (3 pilihan, 1 soal per halte, ada petunjuk) dan **🔥 Challenge / Tantangan** (4 pilihan, 2 soal per halte, bus lebih cepat, jenis soal lebih sulit seperti huruf yang hilang & angka sebelum/sesudah, petunjuk baru muncul di kesalahan kedua, bonus ⭐ untuk perjalanan sempurna).
+
 Dibuat untuk Android memakai **Capacitor**, **Three.js**, dan **Sculta** (semua model 3D dibuat secara parametrik lewat Sculta). Suara pertanyaan, angka, huruf, dan pujian direkam dengan **Gemini Live 1 (Fola)** dan disertakan langsung di dalam aplikasi (offline).
 
 ---
 
 ## Cara main
 
-1. Di menu utama pilih bahasa (**EN / ID**; default **EN**) dan mode belajar: **Numbers (1–10)**, **Letters (A–Z)**, atau **Mixed**.
+1. Di menu utama pilih bahasa (**EN / ID**; default **EN**), mode belajar (**Numbers (1–10)**, **Letters (A–Z)**, atau **Mixed**), dan tingkat: **😊 Easy** atau **🔥 Challenge**.
 2. Tekan **▶ Start Driving**. Bus berjalan otomatis di jalan 3 lajur.
 3. Tekan tombol bulat **◀ / ▶** di kiri–kanan bawah (atau geser layar / tombol panah keyboard) untuk pindah lajur dan mengumpulkan ⭐ di jalan.
 4. Saat mendekati halte, bus **parkir dan mengerem otomatis** di lajur kiri.
-5. Seorang penumpang bertanya lewat suara dalam bahasa yang dipilih (baris utama = bahasa pilihan, baris bantuan = bahasa lainnya). Pilih jawaban yang benar dari 3 kartu:
-   - **Benar** → konfeti, pujian, penumpang naik, dan +1 ⭐.
-   - **Salah** → kartu bergetar dan diberi petunjuk (di soal menghitung, angka 1…n diputar berurutan sambil item menyala). Salah 2× akan memunculkan jawaban yang benar. Tidak pernah ada *game over*.
-6. Setelah 5 halte, muncul ringkasan perjalanan: bintang yang didapat, jawaban benar, dan daftar materi yang dipelajari.
+5. Seorang penumpang bertanya lewat suara dalam bahasa yang dipilih (baris utama = bahasa pilihan, baris bantuan = bahasa lainnya). Pilih jawaban yang benar dari **3 kartu (Easy)** atau **4 kartu (Challenge)**:
+   - **Benar** → konfeti, pujian, penumpang naik, dan +1 ⭐. Di Challenge, tiap penumpang bertanya **2 soal** (lencana *Question 1/2* / *Soal 1/2*); setelah soal pertama benar ia "almost on board", lalu naik setelah soal kedua.
+   - **Easy:** salah 1× langsung diberi petunjuk (di soal menghitung, angka 1…n diputar berurutan sambil item menyala), salah 2× memunculkan jawaban benar.
+   - **Challenge:** salah 1× hanya bergetar (tanpa petunjuk), petunjuk + jawaban berdenyut baru muncul setelah salah 2×. Tidak pernah ada *game over*.
+6. Setelah 5 halte, muncul ringkasan perjalanan: bintang yang didapat, jawaban benar, jumlah jawaban sekali coba, dan daftar materi yang dipelajari. Di Challenge, semua jawaban benar sejak percobaan pertama memberi **bonus 🏆 Perfect! +5 ⭐**.
 7. Kumpulkan ⭐ untuk membuka bus baru di menu **Choose Bus / Pilih Bus** (Si Ceria, Si Matahari 15 ⭐, Si Pelangi 40 ⭐).
 
-Tombol **⏸** (atau tombol Esc / P di browser) untuk jeda, mengganti suara, atau kembali ke menu. Semua progres (bintang, bus, mode, suara, bahasa) tersimpan otomatis di perangkat.
+Tombol **⏸** (atau tombol Esc / P di browser) untuk jeda, mengganti suara, atau kembali ke menu. Semua progres (bintang, bus, mode, tingkat, suara, bahasa) tersimpan otomatis di perangkat.
+
+### Tingkat kesulitan
+| | 😊 Easy / Santai | 🔥 Challenge / Tantangan |
+|---|---|---|
+| Pilihan jawaban | 3 kartu | 4 kartu |
+| Soal per halte | 1 (5 perjalanan) | 2 (10 perjalanan; Campur = 1 angka + 1 huruf tiap halte) |
+| Petunjuk saat salah | Salah 1× → petunjuk | Salah 1× → hanya getar; petunjuk & jawaban berdenyut di salah 2× |
+| Jenis soal | 4 jenis dasar | 4 jenis dasar + 6 jenis baru (lihat tabel) |
+| Kecepatan bus & ⭐ di jalan | 12,5 m/s | 14,5 m/s, barisan ⭐ lebih panjang & pindah lajur terus |
+| Bonus | – | semua 10 soal benar sekali jawab → 🏆 +5 ⭐ |
 
 ### Jenis pertanyaan
-| Mode | Contoh pertanyaan | Yang dilatih |
-|---|---|---|
-| Numbers / Angka | *How many apples?* / *Ada berapa apel?* (menghitung gambar), *Find number three.* / *Pilih angka tiga!* | berhitung & mendengar nama angka 1–10 |
-| Letters / Huruf | *Which letter does "FISH" start with?*, *Find the letter B.* | bunyi awal kata & nama huruf A–Z |
-| Mixed / Campur | gabungan keduanya (min. 2 angka + 2 huruf) | keduanya |
+| Mode | Contoh (Easy) | Contoh tambahan (Challenge) | Yang dilatih |
+|---|---|---|---|
+| Numbers / Angka | *How many apples?* / *Ada berapa apel?*, *Find number three.* / *Pilih angka tiga!* | *How many balloons?* dengan dua kelompok gambar (2 + 2 🎈 / split counting), *Which number comes after seven?* / *Angka berapa sesudah tujuh?*, *Which number comes before ten?* / *Angka berapa sebelum sepuluh?* | berhitung, penjumlahan gambar, urutan angka, nama angka 1–10 |
+| Letters / Huruf | *Which letter does "FISH" start with?*, *Find the letter B.* | *Which letter is missing?* (mis. O?ANGE 🍊 / LIO? 🦁), *Which letter comes after Q?* / *Huruf apa sesudah Q?*, *Which letter comes before P?* / *Huruf apa sebelum P?* | bunyi awal kata, ejaan, urutan huruf A–Z |
+| Mixed / Campur | gabungan keduanya (min. 2 angka + 2 huruf) | tiap halte 1 soal angka + 1 soal huruf | keduanya |
 
 ### Bahasa & suara
 - **Default English**; tombol **EN / ID** di menu utama mengganti seluruh teks antarmuka, pilihan bahasa suara, dan bahasa pertanyaan utama. Pilihan bahasa disimpan di perangkat.
-- **234 klip suara bawaan** di `public/audio/en/` (117) dan `public/audio/id/` (117) — MP3 mono 24 kHz, total ±3,3 MB, diputar lewat Web Audio API (`fetch` + `decodeAudioData`, tetap jalan offline di Android WebView). Semua suara pertanyaan, petunjuk huruf, hitungan angka, pujian, dan penutup perjalanan memakai klip Gemini Live — tidak ada lagi bagian yang bergantung pada TTS perangkat.
+- **350 klip suara bawaan** di `public/audio/en/` (164) dan `public/audio/id/` (186) — MP3 mono 24 kHz, total ±5,1 MB, diputar lewat Web Audio API (`fetch` + `decodeAudioData`, tetap jalan offline di Android WebView). Semua suara pertanyaan, petunjuk, hitungan angka, pujian, dan penutup perjalanan memakai klip Gemini Live — tidak ada bagian yang bergantung pada TTS perangkat.
   - Daftar frasa tiap klip ada di `scripts/voice-lines.json`.
   - Jika klip tidak ditemukan, game otomatis memakai Text-to-Speech (plugin native Android / Web Speech API di browser) sebagai cadangan.
 - Efek suara & musik latar disintesis dengan WebAudio (`src/sfx.js`), tanpa file audio.
@@ -48,12 +61,12 @@ bus-pintar/
 │  ├─ sfx.js                  Efek suara & musik (disintesis WebAudio)
 │  ├─ tts.js                  Pemutar klip suara bawaan + TTS native/browser (cadangan)
 │  └─ style.css               Tampilan ramah anak
-├─ public/audio/{en,id}/*.mp3 234 klip suara (Gemini Live 1, suara "Fola")
+├─ public/audio/{en,id}/*.mp3 350 klip suara (Gemini Live 1, suara "Fola")
 ├─ public/models/*.glb        Hasil ekspor Sculta (dimuat saat game jalan)
 ├─ sculta/*.sculta            Sumber model 3D berparametrik (Sculta)
 ├─ preview/*.png              Pratinjau render tiap model
 ├─ scripts/build-assets.sh    Ekspor ulang semua model Sculta → GLB + pratinjau
-├─ scripts/voice-lines.json   Manifest frasa untuk 234 klip suara
+├─ scripts/voice-lines.json   Manifest frasa untuk 350 klip suara
 ├─ docs/privacy.html          Kebijakan privasi (untuk Google Play)
 ├─ android/                   Proyek Android (Capacitor)
 ├─ capacitor.config.json
@@ -138,8 +151,9 @@ Aplikasi berjalan **landscape**, **tanpa iklan**, **tanpa internet** (semua aset
 
 - **Trik dunia:** bus selalu berada di dekat `z = 0` dan kamera; jalan, marka, pohon, rumah, bintang, dan halte yang "bergerak" berdasarkan jarak tempuh (`traveled`). Ini membuat dunia terasa panjang tanpa risiko bus keluar jalur.
 - **Lajur:** 3 lajur di `x = -2.6, 0, +2.6`; halte di sisi kiri (`x = -5.9`), bus parkir di `x = -2.95` (lalu lintas kiri, pintu bus di kiri).
-- **Perjalanan:** 5 halte di `p = 96, 188, 280, 372, 464` m; kecepatan jelajah 12,5 m/s; bus mengerem otomatis 26 m sebelum halte.
-- **Penyimpanan:** `localStorage` kunci `buspintar_save_v1` → `{ stars, best, bus, mode, sound, trips, correctTotal, lang }` (`lang`: `'en'` default / `'id'`).
-- **Bintang:** bintang di tengah jalan langsung masuk ke tabungan; +1 bintang setiap jawaban benar di halte.
-- **Tes/debug:** di browser, `window.__busPintar` membuka `{ game, save, world, sfx, tts, ui }`.
-- **Kunci klip suara:** `count_<plural>` (EN) / `count_<item>` (ID), `find_number_<one..ten>`, `letter_start_<A..Z>`, `find_letter_<A..Z>`, `hint_letter_<A..Z>`, `number_<one..ten>` (ID: satu..sepuluh), `praise_1..6`, `finish`.
+- **Perjalanan:** 5 halte di `p = 96, 188, 280, 372, 464` m; kecepatan jelajah **12,5 m/s (santai)** / **14,5 m/s (tantangan)**; bus mengerem otomatis 26 m sebelum halte.
+- **Tingkat:** `save.diff` = `'santai'` (default) / `'tantangan'`; `generateTrip(rng, mode, 5, { diff })` menghasilkan 5 soal (santai) atau 10 soal (tantangan: 2 per halte, setiap soal punya `stopIndex`, `partIndex`, `partTotal`). Di tantangan, semua soal memiliki 4 pilihan; soal angka baru: `countingSplit`, `numberAfter`, `numberBefore`; soal huruf baru: `letterAfter`, `letterBefore`, `missingLetter`.
+- **Penyimpanan:** `localStorage` kunci `buspintar_save_v1` → `{ stars, best, bus, mode, diff, sound, trips, correctTotal, lang }` (`lang`: `'en'` default / `'id'`).
+- **Bintang:** bintang di tengah jalan langsung masuk ke tabungan; +1 bintang setiap jawaban benar di halte; di Challenge, perjalanan sempurna (semua soal benar sekali jawab) menambah +5 ⭐ di akhir.
+- **Tes/debug:** di browser, `window.__busPintar` membuka `{ game, save, world, sfx, tts, ui, content }` (`content: { generateTrip, mulberry32 }`).
+- **Kunci klip suara:** `count_<plural>` (EN) / `count_<item>` (ID), `find_number_<one..ten>`, `letter_start_<A..Z>`, `find_letter_<A..Z>`, `hint_letter_<A..Z>`, `number_<one..ten>` (ID: satu..sepuluh), `praise_1..6`, `finish`, `after_num_<one..nine>`, `before_num_<two..ten>`, `missing_letter_prompt`, `letter_after_prompt` + `letter_name_<A..Z>` (EN), `after_letter_<A..Y>` / `before_letter_<B..Z>` (ID).
